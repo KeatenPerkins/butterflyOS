@@ -168,12 +168,12 @@ for game revisions, story requirements and generation/shiny policies.
 
 - SDL interface operated with D-pad, A/Start, and B/Menu
 - Save discovery on both SD cards; party preview and PC-box transfers
-- Same-generation local and same-Wi-Fi remote trade/copy for Gen I, II, and III
+- Same-generation local trade and copy for Gen I, II, and III
 - Gen I → II copies with Time Capsule conversion
 - Gen II → III one-way copies; the source is unchanged. Version 1.0.3 preserves
   verified held-item equivalents; unmatched items are cleared on the copy
 - Local optional evolution prompts for supported trade evolutions, including
-  eligible copies; remote evolution prompts are not yet implemented
+  eligible copies
 - ROM-derived, per-ROM cached sprites and supported name/detail lookup;
   Gen I/II sprites have a light backing for visibility
 - Backup copies retained before replacing selected original saves

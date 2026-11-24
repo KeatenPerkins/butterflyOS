@@ -13,10 +13,8 @@ them with another compatible save, without entering the game's Cable Club.
 The receiving Pokémon is available when you next load the destination game's
 saved progress and open its PC.
 
-You can use it between two saves on **one Flip**, or between **two Flips over
-local Wi-Fi**. It is not an emulator or live multiplayer service: it does not
-simulate a link cable, require both games to be running, or support battles.
-No internet service or SSH login is required for its remote-transfer workflow.
+Blink works with saves on the same device. Use [Bslap](BSLAP.md) for live trading
+and battling between devices.
 
 ### What can it do?
 
@@ -25,14 +23,12 @@ No internet service or SSH login is required for its remote-transfer workflow.
   Pokémon. The receiving box needs space; no Pokémon needs to be sent back.
 - **Local transfers:** select both saves on the same device. Saves may be on
   the OS card or a mounted second game card.
-- **Remote transfers:** host or join a session on the same Wi-Fi network, select
-  compatible saves on the two devices, and approve the transfer on both.
 - **Same-generation transfers:** trade or copy within Gen I, Gen II, or Gen III,
   subject to the compatibility restrictions below.
 - **Cross-generation copies:** copy Gen I Pokémon into Gen II, or convert and
   copy Gen II Pokémon into Gen III. These are one-way copies, not exchanges.
 - **Optional local trade evolutions:** choose Keep or Evolve for supported
-  Pokémon when the app offers it. Remote transfers do not offer this prompt.
+  Pokémon when the app offers it.
 - **Browse your collection:** preview party Pokémon and PC boxes, with sprites
   and available Pokémon details such as level, moves, nature, and held item.
   Available fields vary by generation and ROM. v1.1.0 includes these
@@ -80,8 +76,6 @@ browsing a PC box to return to box selection.
   checks. ButterflyOS does not include Pokémon games, artwork, or saves.
 - Pokémon stored in PC boxes. Party Pokémon can be viewed but cannot currently
   be traded or copied directly; deposit them in a box and save first.
-- For remote transfers, another Flip running a compatible Blink build
-  and reachable on the same local Wi-Fi network.
 
 For example, you can copy a boxed Pikachu from Yellow into Crystal without
 removing it from Yellow, or exchange boxed Pokémon between Ruby and Sapphire.
@@ -670,24 +664,6 @@ above. No complete move/item name tables are bundled in the image.
 
 Live checks of move and held-item names passed on the local test device.
 
-## Remote workflow
-
-1. Connect both Flips to the same Wi-Fi and open Blink; SSH is not required.
-2. The sender chooses **Remote Transfer → Host**, then a transfer mode.
-3. The other device chooses **Remote Transfer → Join** and selects the host.
-4. The host accepts the request and selects its save, boxed Pokémon, and action.
-5. The joiner chooses its compatible save and receiving Pokémon or free PC box.
-6. Both devices approve the review before prepared saves are committed.
-7. Read the results on both devices and check the destination game(s).
-
-Save working copies cross the LAN; **ROMs do not**. Each device needs the
-matching ROM for its own selected save, not its friend's ROM. Equal ROM hashes
-are not required. Guest-network isolation or blocked local broadcasts can
-prevent discovery. This save-transfer UI has no manual-IP entry.
-
-Local evolution prompts are not implemented in the remote workflow.
-Remote trade evolution must not be advertised as automatic.
-
 ## Evolution and artwork
 
 Local transfers, including eligible copies, can offer **Keep / Evolve** for
@@ -736,15 +712,7 @@ The UI log is:
 Copy important saves off-device before reflashing; backups on the OS card are
 erased too. There is no one-button transaction-recovery browser in the current app.
 
-Cancellation before commit leaves originals unchanged. Remote commits occur
-separately on each device; interruption after one commit can leave a one-sided
-result. Inspect both saves and preserve session backups before repeating a trade.
-
-Remote Yellow → Crystal transfers passed testing, including opening the PC,
-saving, exiting, and reopening the game. Same-generation remote trade/copy and
-remote Gen II → III copy also passed user testing.
-See [current build status](CURRENT_BUILD_STATUS.md).
-
+Cancellation before commit leaves originals unchanged.
 
 ## Live trading and battling
 

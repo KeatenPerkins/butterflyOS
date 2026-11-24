@@ -164,10 +164,6 @@ select_transfer_mode() {
   printf '%s\n' "${choice}"
 }
 
-remote_workflow() {
-  message "ANOTHER BUTTERFLYOS DEVICE\n\nThis screen is reserved for two-device trading. The connection and transfer layer is still being hardened, so no network session will be started from this build.\n\nFor a safe test today, choose LOCAL SAVE TRADE and work with protected copies on this device.\n\nNothing was changed."
-}
-
 local_trade_workflow() {
   local generation mode
   generation=$(select_generation) || return
@@ -697,13 +693,12 @@ discard_latest() {
 }
 
 about() {
-  message "BLINK\n\nChoose Local transfer to work with protected save copies. Trade / Swap exchanges two boxed Pokemon. Copy leaves the source unchanged and appends a duplicate to a destination PC box.\n\nOriginal saves are never changed during selection. Commit creates a verified backup first.\n\nSame-generation PC transfers are supported for Gen I, Gen II, and Gen III. Party transfers, Gen I-to-II conversion, trade evolution, and network transfer are intentionally not available yet.\n\nNormal and shiny Gen III sprites are cached from the user's own ROM and reused by the transfer preview."
+  message "BLINK\n\nChoose Local transfer to work with protected save copies. Trade / Swap exchanges two boxed Pokemon. Copy leaves the source unchanged and appends a duplicate to a destination PC box.\n\nOriginal saves are never changed during selection. Commit creates a verified backup first.\n\nSame-generation PC transfers are supported for Gen I, Gen II, and Gen III. Deposit party Pokemon in a PC box before transferring. Use the main Blink app for supported conversions and trade evolutions. Use Bslap for live trading between devices.\n\nNormal and shiny Gen III sprites are cached from the user's own ROM and reused by the transfer preview."
 }
 
 run_requested_action() {
   case "${1:-}" in
     local) local_trade_workflow ;;
-    remote) remote_workflow ;;
     inspect) inspect_workflow ;;
     sprites) sprite_cache_workflow ;;
     prepare) prepare_workflow ;;
@@ -726,7 +721,6 @@ fi
 while true; do
   choice=$(menu "Choose an action. A Select  •  B Back" \
     local "Local transfer" \
-    remote "Another ButterflyOS device" \
     inspect "Inspect a save  •  read-only" \
     prepare "Resume prepared transfer" \
     commit "Commit prepared transfer" \
@@ -735,7 +729,6 @@ while true; do
     close "Back to Tools") || break
   case "${choice}" in
     local) local_trade_workflow ;;
-    remote) remote_workflow ;;
     inspect) inspect_workflow ;;
     sprites) sprite_cache_workflow ;;
     prepare) prepare_workflow ;;

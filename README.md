@@ -83,11 +83,9 @@ for imports, copy exports, backups and encounter-lookup limits.
 
 ### Blink
 
-Blink is a tool for trading Pokemon for Generations 1, 2, and 3 games.
-Blink edits selected save files; it does not launch a cable-linked
-game or provide battles. Same-generation local and remote trades/copies have
-passed development testing. This means you can "trade" Pokemon with a friend
-who also has ButterflyOS. Gen II → III is a one-way copy. From v1.0.3, it keeps
+Blink copies and trades boxed Pokémon between local saves for Generations 1, 2,
+and 3. For live trading or battling between devices, use [Bslap](documentation/BSLAP.md).
+Gen II → III is a one-way copy. From v1.0.3, it keeps
 verified Gen III held-item equivalents and clears unmatched items; releases
 through v1.0.2 clear all held items on the copy. Gen I → II copies include the confirmed
 Gen II PC-box persistence fix.
