@@ -188,3 +188,20 @@ Join keeps looking for a compatible host for up to **60 seconds** when none is
 found, with an on-screen countdown. Press **B** to cancel and return to Bslap.
 Hosts appear promptly once discovered; you do not need to wait the full minute
 when a compatible host is already available.
+
+## Cross-device release testing
+
+When preparing B-tools updates for either the Miyoo Flip or RG DS Plus, check
+that the Bslap packages intended to link still advertise compatible profiles.
+Check the package actually offered to each device. The app version alone
+does not establish link compatibility. Validate each platform's binary hashes
+and compare the RetroArch netplay and emulator link revisions and patches
+before qualifying a shared profile.
+
+For changes to Bslap or its shared launch and link code, test Flip ↔ Flip,
+RG DS Plus ↔ RG DS Plus, and Flip ↔ RG DS Plus. Test both host directions on
+the mixed pairing. Check discovery, trade and battle in Gen 1, 2, and 3, and
+Time Capsule trading between Gen 1 and 2. Save and reopen both games to
+confirm persistence. Use disposable saves to check disconnect behavior and
+verify the pre-session backups can restore both devices. Record the tested
+package versions, profiles, device pairing, and any untested cases.

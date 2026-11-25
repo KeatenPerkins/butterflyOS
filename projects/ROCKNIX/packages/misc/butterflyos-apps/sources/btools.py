@@ -384,6 +384,21 @@ class Manager:
             self.collect(ident)
             self.sync(ident)
 
+    @staticmethod
+    def launcher_script(command, ident):
+        lines = ['#!/bin/sh']
+        if ident in ('blink', 'bdex', 'bslap'):
+            lines.extend([
+                'log_dir=/storage/.config/butterflyos/logs',
+                'if mkdir -p "$log_dir" 2>/dev/null; then',
+                '    exec >> "$log_dir/' + ident + '-launcher.log" 2>&1',
+                'else',
+                '    exec > /dev/null 2>&1',
+                'fi',
+            ])
+        lines.extend(['. /etc/profile', 'exec ' + shlex.quote(command) + ' run ' + shlex.quote(ident)])
+        return '\n'.join(lines) + '\n'
+
     def sync(self, ident):
         tools = self.profile.get('tools_directory')
         if not tools:
@@ -409,7 +424,7 @@ class Manager:
         fd, temporary = tempfile.mkstemp(prefix='.btools-', dir=directory)
         try:
             with os.fdopen(fd, 'w') as stream:
-                stream.write('#!/bin/sh\n. /etc/profile\nexec ' + shlex.quote(command) + ' run ' + shlex.quote(ident) + '\n')
+                stream.write(self.launcher_script(command, ident))
                 stream.flush()
                 os.fsync(stream.fileno())
             os.chmod(temporary, 0o755)

@@ -613,9 +613,10 @@ def play(session, meta, lobby=None):
     system, core = ('gbc', 'gambatte' if meta.get('backend') == 'gambatte-netpacket' else 'sameboy') if is_gb else ('gba', CORE.name.removesuffix('_libretro.so'))
     try:
         env = dict(os.environ, BSLAP_SESSION=str(session))
-        with subprocess.Popen([str(runner), meta['rom'], '-P' + system, '--core=' + core,
+        with (session / 'launcher.log').open('ab') as launcher_log, subprocess.Popen([str(runner), meta['rom'], '-P' + system, '--core=' + core,
                                '--emulator=retroarch', '--controllers=', '-state_slot', '0',
-                               '-autosave', '0'], env=env) as process:
+                               '-autosave', '0'], env=env, stdout=launcher_log,
+                               stderr=subprocess.STDOUT) as process:
             if lobby:
                 deadline = time.monotonic() + 50
                 while process.poll() is None and not host_frontend_ready():
