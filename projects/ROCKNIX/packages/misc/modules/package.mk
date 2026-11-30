@@ -55,6 +55,7 @@ post_makeinstall_target() {
     # Hide generic ROCKNIX utilities that do not apply to the non-touchscreen,
     # low-power Flip V2. Their heavy runtime packages are excluded separately.
     for module in \
+      "Start ScummVM.sh" "Scan ScummVM Games.sh" \
       "Start M8C.sh" "Test Touchscreen.sh" "GPcal.sh" \
       "commander.sh" "cloud_backup.sh" "cloud_restore.sh" \
       "Start 32bit Retroarch.sh" \

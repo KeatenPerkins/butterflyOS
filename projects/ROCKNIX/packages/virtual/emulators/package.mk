@@ -60,6 +60,9 @@ case "${DEVICE}" in
       PKG_EMUS="${PKG_EMUS// dolphin-sa/}"
       PKG_EMUS="${PKG_EMUS// drastic-sa/}"
       PKG_EMUS="${PKG_EMUS// vita3k-sa/}"
+      PKG_EMUS="${PKG_EMUS// scummvmsa/}"
+      PKG_EMUS="${PKG_EMUS// wine/}"
+      LIBRETRO_CORES="${LIBRETRO_CORES// scummvm-lr/}"
       LIBRETRO_CORES="${LIBRETRO_CORES// dolphin-lr/}"
     fi
     ;;
@@ -1266,12 +1269,14 @@ makeinstall_target() {
   add_es_system pokemini
 
   ### ScummVM
-  add_emu_core scummvm scummvmsa scummvm true
-  add_emu_core scummvm retroarch scummvm false
-  add_es_system scummvm
-  add_system_dir /storage/roms/scummvm
-  install_script "Scan ScummVM Games.sh"
-  install_script "Start ScummVM.sh"
+  if [ "${IMAGE_SUBDEVICE}" != "Miyoo_Flip_V2" ]; then
+    add_emu_core scummvm scummvmsa scummvm true
+    add_emu_core scummvm retroarch scummvm false
+    add_es_system scummvm
+    add_system_dir /storage/roms/scummvm
+    install_script "Scan ScummVM Games.sh"
+    install_script "Start ScummVM.sh"
+  fi
 
   ### Joseph Weisbecker CHIP-8
   add_emu_core chip-8 retroarch jaxe true
@@ -1702,8 +1707,10 @@ makeinstall_target() {
   add_es_system ports
 
   ### Windows
-  add_emu_core windows wine wine true
-  add_es_system windows
+  if [ "${IMAGE_SUBDEVICE}" != "Miyoo_Flip_V2" ]; then
+    add_emu_core windows wine wine true
+    add_es_system windows
+  fi
 
   ### Doom
   add_emu_core doom gzdoom gzdoom-sa true
@@ -1786,6 +1793,10 @@ makeinstall_target() {
   if [ "${WINDOWMANAGER}" = "weston" ]; then
     sed -i 's~%RUNCOMMAND%~weston-terminal --command="%ROM%"~g' ${INSTALL}/usr/config/emulationstation/es_systems.cfg
   elif [ "${WINDOWMANAGER}" = "swaywm-env" ]; then
+    if [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ]; then
+      xmlstarlet ed --inplace -u '/systemList/system[name="tools"]/command' \
+        -v '/usr/bin/butterflyos-run-tool %ROM%' "${INSTALL}/usr/config/emulationstation/es_systems.cfg"
+    fi
     sed -i 's~%RUNCOMMAND%~/usr/bin/foot %ROM%~g' ${INSTALL}/usr/config/emulationstation/es_systems.cfg
   else
     sed -i 's~%RUNCOMMAND%~/usr/bin/run %ROM%~g' ${INSTALL}/usr/config/emulationstation/es_systems.cfg

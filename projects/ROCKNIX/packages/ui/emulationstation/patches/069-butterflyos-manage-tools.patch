@@ -269,8 +269,6 @@
 +    }
 +    static std::string iconPath(const rapidjson::Value& app, const std::string& id)
 +    {
-+        auto icon = text(app, "icon_path");
-+        if (!icon.empty() && access(icon.c_str(), R_OK) == 0) return icon;
 +        std::string installedIcon = "/storage/.config/modules/images/btools-" + id + ".png";
 +        if (access(installedIcon.c_str(), R_OK) == 0) return installedIcon;
 +        auto file = id == "blink" ? "butterfly-link.png" : id + ".png";
@@ -279,6 +277,8 @@
 +            std::string path = folder + file;
 +            if (access(path.c_str(), R_OK) == 0) return path;
 +        }
++        auto icon = text(app, "icon_path");
++        if (!icon.empty() && access(icon.c_str(), R_OK) == 0) return icon;
 +        return "";
 +    }
 +    void card(const rapidjson::Value& app, const std::string& id, const std::string& name,

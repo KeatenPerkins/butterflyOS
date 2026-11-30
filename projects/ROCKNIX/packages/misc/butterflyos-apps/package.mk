@@ -8,6 +8,9 @@ PKG_TOOLCHAIN="manual"
 PKG_LONGDESC="Signed optional Tools catalog and atomic app updates"
 makeinstall_target() {
   install -Dm755 ${PKG_DIR}/sources/btools.py ${INSTALL}/usr/bin/btools
+  if [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ]; then
+    install -Dm755 "${PKG_DIR}/sources/butterflyos-run-tool" "${INSTALL}/usr/bin/butterflyos-run-tool"
+  fi
   mkdir -p ${INSTALL}/usr/share/butterflyos/apps ${INSTALL}/usr/config/modules
   install -m 0644 ${PKG_DIR}/config/* ${INSTALL}/usr/share/butterflyos/apps/
   mkdir -p ${INSTALL}/usr/lib/systemd/system

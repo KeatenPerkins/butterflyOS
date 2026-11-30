@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+[ -n "$1" ] || exit 0
+grep -qw installer /proc/cmdline && exit 0
+
+vendor=/usr/lib/systemd/system/rocknix-autostart.service
+[ -r "$vendor" ] || exit 1
+unit=butterflyos-flip-boot-network.service
+cat >"$1/$unit" <<'UNIT' || exit 1
+[Unit]
+Description=ButterflyOS Flip network startup
+After=network.target essway.service rocknix-autostart.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=HOME=/storage
+ExecStart=/usr/lib/autostart/common/080-network
+ExecStart=/usr/lib/autostart/common/099-networkservices
+UNIT
+mkdir -p "$1/rocknix.target.wants" || exit 1
+ln -sf "../$unit" "$1/rocknix.target.wants/$unit" || exit 1
+
+# systemd cannot remove inherited ordering dependencies with a drop-in.
+awk '
+    /^After=/ {
+        sub(/^After=/, "")
+        line = "After="
+        for (i = 1; i <= NF; i++)
+            if ($i != "network.target")
+                line = line (line == "After=" ? "" : " ") $i
+        print line
+        next
+    }
+    { print }
+    /^\[Service\]$/ { print "Environment=BUTTERFLYOS_DEFER_NETWORK=1" }
+' "$vendor" >"$1/rocknix-autostart.service"

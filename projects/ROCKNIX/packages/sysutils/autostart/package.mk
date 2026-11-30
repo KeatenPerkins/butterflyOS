@@ -13,6 +13,10 @@ PKG_TOOLCHAIN="manual"
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/bin
   cp ${PKG_DIR}/sources/autostart ${INSTALL}/usr/bin
+  if [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ]; then
+    install -Dm755 "${PKG_DIR}/sources/butterflyos-flip-boot-order-generator" \
+      "${INSTALL}/usr/lib/systemd/system-generators/butterflyos-flip-boot-order-generator"
+  fi
   if [ -d ${PKG_DIR}/sources/common ]
   then
     mkdir -p ${INSTALL}/usr/lib/autostart/common

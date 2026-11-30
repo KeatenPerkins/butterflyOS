@@ -49,6 +49,11 @@ systemctl start rocknix-automount
 ### Run common start scripts
 for script in /usr/lib/autostart/common/*
 do
+  if [ "${BUTTERFLYOS_DEFER_NETWORK:-0}" = 1 ]; then
+    case "${script##*/}" in
+      080-network|099-networkservices) continue ;;
+    esac
+  fi
   log "Run ${script}"
   ${script} 2>&1 >>${BOOTLOG}
 done

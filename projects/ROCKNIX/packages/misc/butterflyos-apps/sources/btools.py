@@ -122,6 +122,9 @@ class Manager:
         require(profile.get('api') == 1 and isinstance(profile.get('id'), str), 'Unsupported OS app API')
         self.state_path = self.root / 'state.json'
 
+    def offered(self, ident):
+        return not (self.profile['id'] == 'miyoo-flip' and ident == 'pokedaisy')
+
     def directory(self, *parts):
         path = self.root
         for part in parts:
@@ -219,7 +222,7 @@ class Manager:
             icons.mkdir(exist_ok=True)
             for app in catalog['apps']:
                 icon = app.get('icon')
-                if not icon:
+                if not self.offered(app['id']) or not icon:
                     continue
                 require(isinstance(icon, dict) and isinstance(icon.get('sha256'), str) and
                         SHA256.fullmatch(icon['sha256']) and type(icon.get('size')) is int and
@@ -323,7 +326,7 @@ class Manager:
         with lock(self.root / 'operation.lock'), lock(self.directory('locks') / (ident + '.lock')):
             catalog = self.catalog()
             app = next((app for app in catalog['apps'] if app['id'] == ident), None)
-            require(app is not None, 'App is not in the verified catalog')
+            require(app is not None and self.offered(ident), 'This app is not offered on this device')
             variant = self.variant(app)
             required = variant['size'] + variant['unpacked_size'] + 32 * 1024 * 1024
             require(shutil.disk_usage(self.root).free >= required, 'Not enough free space to download and safely install this app')
@@ -408,7 +411,7 @@ class Manager:
         bundled = self.profile.get('bundled', {}).get(ident, {})
         launcher = {'blink': 'Blink.sh', 'bdex': 'Bdex.sh', 'bslap': 'Bslap.sh'}.get(ident, 'btools-' + ident + '.sh')
         item = self.state()['apps'].get(ident, {}).get('current')
-        if not item and (not bundled or ident in self.state().get('removed', [])):
+        if not self.offered(ident) or (not item and (not bundled or ident in self.state().get('removed', []))):
             (directory / launcher).unlink(missing_ok=True)
             gamelist = directory / 'gamelist.xml'
             if gamelist.exists():
@@ -446,12 +449,19 @@ class Manager:
             if element is None:
                 element = ET.SubElement(game, key)
             element.text = value
-        if manifest.get('icon') in manifest['files']:
+        source_icon = bundle / manifest['icon'] if manifest.get('icon') in manifest['files'] else None
+        if self.profile['id'] == 'miyoo-flip':
+            stock_name = {'blink': 'butterfly-link.png', 'bdex': 'bdex.png', 'bslap': 'bslap.png'}.get(ident)
+            if stock_name:
+                stock_icon = Path('/usr/config/modules/images') / stock_name
+                if stock_icon.is_file():
+                    source_icon = stock_icon
+        if source_icon is not None:
             icon = directory / 'images' / ('btools-' + ident + '.png')
             icon.parent.mkdir(exist_ok=True)
             fd, temporary = tempfile.mkstemp(prefix='.btools-icon-', dir=icon.parent)
             try:
-                with os.fdopen(fd, 'wb') as output, (bundle / manifest['icon']).open('rb') as source:
+                with os.fdopen(fd, 'wb') as output, source_icon.open('rb') as source:
                     shutil.copyfileobj(source, output)
                     output.flush()
                     os.fsync(output.fileno())
@@ -490,6 +500,7 @@ class Manager:
 
     def launch(self, ident, role=None):
         require(IDENTIFIER.fullmatch(ident), 'Invalid app ID')
+        require(self.offered(ident), 'This app is not offered on this device')
         with lock(self.root / 'operation.lock', shared=True):
             state = self.state()
             if ident in state.get('removed', []):
@@ -548,9 +559,15 @@ def main():
         elif args.action == 'run':
             return manager.launch(args.app, args.role)
         if args.action == 'list':
-            result = dict(installed=manager.state()['apps'], bundled={ident: value for ident, value in manager.profile.get('bundled', {}).items() if ident not in manager.state().get('removed', [])}, apps=[], error='')
+            state = manager.state()
+            result = dict(installed={ident: value for ident, value in state['apps'].items() if manager.offered(ident)},
+                          bundled={ident: value for ident, value in manager.profile.get('bundled', {}).items()
+                                   if manager.offered(ident) and ident not in state.get('removed', [])},
+                          apps=[], error='')
             try:
                 for app in manager.catalog()['apps']:
+                    if not manager.offered(app['id']):
+                        continue
                     app = dict(app)
                     icon = app.get('icon', {})
                     expected = icon.get('sha256', '') if isinstance(icon, dict) else ''

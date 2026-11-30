@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+case "$1" in
+    /storage/.config/modules/Blink.sh|/storage/.config/modules/Bdex.sh|/storage/.config/modules/Bslap.sh|"/storage/.config/modules/Files.sh")
+        exec "$@" </dev/null >/dev/null 2>&1
+        ;;
+    *)
+        exec /usr/bin/foot "$@"
+        ;;
+esac
