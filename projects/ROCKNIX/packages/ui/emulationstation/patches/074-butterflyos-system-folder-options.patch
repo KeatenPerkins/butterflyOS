@@ -1,0 +1,23 @@
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -269,6 +269,20 @@ bool ISimpleGameListView::input(InputConfig* config, Input input)
+ 
+ 	if (mXButton.isShortPressed(config, input))
+ 	{
++		auto* rootSystem = mRoot->getSystem();
++		auto* cursor = getCursor();
++		if (!UIModeController::getInstance()->isUIModeKid() && rootSystem->getName() == "games" &&
++			mCursorStack.empty() && cursor != nullptr && cursor->getType() == FOLDER)
++		{
++			auto* system = cursor->getSystem();
++			if (system != nullptr && system != rootSystem &&
++				(system->hasEmulatorSelection() || system->hasFeatures()))
++			{
++				Sound::getFromTheme(mTheme, getName(), "menuOpen")->play();
++				GuiMenu::popSystemConfigurationGui(mWindow, system);
++				return true;
++			}
++		}
+ 		if (Settings::getInstance()->getBool("GameOptionsAtNorth"))
+ 			showSelectedGameOptions();
+ 		else
