@@ -14,4 +14,9 @@ remove_legacy_launcher 'Butterfly Link.sh' 130d1a3a1a70ee94e9634394d178bc3c13d94
 remove_legacy_launcher 'Bdex.sh' 137342657317cd5d25e4649875750204691a903a2b995512a6365f0cfa34b7d9
 remove_legacy_launcher 'Bslap.sh' 89dca86586a5e9143088acca603ca5ec6819e9630f1dd9bee1eaa41eb304898a
 mkdir -p /storage/.config/butterflyos/apps/locks
-/usr/bin/btools sync
+
+# Reconcile tool launchers in the background. This verifies installed tool
+# files and can take several seconds; it is maintenance, not a prerequisite for
+# showing the home screen.
+mkdir -p /storage/.cache/log
+/usr/bin/btools sync >/storage/.cache/log/btools-sync.log 2>&1 </dev/null &

@@ -92,6 +92,8 @@ refresh_links() {
   local source relative destination parent internal_device external_device
   local linked=0 collisions=0
   local next_manifest=${MANIFEST}.new
+  local link target
+  declare -A next_links=()
 
   # Never import or remove media while inherited ROCKNIX storage mode has the
   # second card mounted over /storage/roms. In that state both names reference
@@ -107,10 +109,10 @@ refresh_links() {
   fi
 
   import_internal_media
-  cleanup_links
   : >"${next_manifest}"
 
   if ! mountpoint -q "${EXTERNAL_MOUNT}" || [[ ! -d "${EXTERNAL_ROOT}" ]]; then
+    cleanup_links
     mv -f "${next_manifest}" "${MANIFEST}"
     log "No mounted external game library; stale links removed."
     printf 'linked=0 collisions=0 external=absent\n'
@@ -131,17 +133,45 @@ refresh_links() {
     parent=${destination%/*}
     mkdir -p -- "${parent}"
 
+    # Keep links that already point at the current external path. Rebuilding
+    # every link at boot causes unnecessary writes on the SD card and delays
+    # EmulationStation on large game libraries.
+    if [[ -L "${destination}" ]] && [[ "$(readlink -- "${destination}" 2>/dev/null || true)" == "${source}" ]]; then
+      printf '%s\n' "${destination}" >>"${next_manifest}"
+      next_links["${destination}"]=1
+      linked=$((linked + 1))
+      continue
+    fi
+
     if [[ -e "${destination}" || -L "${destination}" ]]; then
       collisions=$((collisions + 1))
-      log "Collision, keeping OS-card entry: ${relative}"
       continue
     fi
 
     if ln -s -- "${source}" "${destination}"; then
       printf '%s\n' "${destination}" >>"${next_manifest}"
+      next_links["${destination}"]=1
       linked=$((linked + 1))
     fi
   done < <(find "${EXTERNAL_ROOT}" \( -type f -o -type l \) -print0)
+
+  # Remove only links from the prior index that no longer map to a current
+  # external file. This avoids unlink/relink churn on every frontend start.
+  if [[ -f "${MANIFEST}" ]]; then
+    while IFS= read -r link || [[ -n "${link}" ]]; do
+      [[ -n "${link}" && -z "${next_links["${link}"]+present}" ]] || continue
+      case "${link}" in
+        "${INTERNAL_ROOT}"/*|"${MEDIA_ROOT}/Music"/*|"${MEDIA_ROOT}/Videos"/*)
+          if [[ -L "${link}" ]]; then
+            target=$(readlink -- "${link}" 2>/dev/null || true)
+            case "${target}" in
+              "${EXTERNAL_ROOT}"/*) rm -f -- "${link}" ;;
+            esac
+          fi
+          ;;
+      esac
+    done <"${MANIFEST}"
+  fi
 
   mv -f "${next_manifest}" "${MANIFEST}"
   log "External library indexed: linked=${linked} collisions=${collisions}."

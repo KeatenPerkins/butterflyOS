@@ -240,7 +240,6 @@ then
   unmount /storage/games-external
   unmount /storage/roms
   mkdir -p /storage/roms
-  /usr/bin/butterflyos-game-card cleanup >/dev/null 2>&1 || true
 
   # The Flip V2's right/boot slot is mmcblk0 and its left/library slot is
   # mmcblk1. Keep the OS-card /roms directory as the writable primary library,

@@ -9,7 +9,7 @@ unit=butterflyos-flip-boot-network.service
 cat >"$1/$unit" <<'UNIT' || exit 1
 [Unit]
 Description=ButterflyOS Flip network startup
-After=network.target essway.service rocknix-autostart.service
+After=essway.service rocknix-autostart.service
 
 [Service]
 Type=oneshot
@@ -18,8 +18,11 @@ Environment=HOME=/storage
 ExecStart=/usr/lib/autostart/common/080-network
 ExecStart=/usr/lib/autostart/common/099-networkservices
 UNIT
-mkdir -p "$1/rocknix.target.wants" || exit 1
-ln -sf "../$unit" "$1/rocknix.target.wants/$unit" || exit 1
+mkdir -p "$1/essway.service.d" || exit 1
+cat >"$1/essway.service.d/90-butterflyos-network.conf" <<UNIT || exit 1
+[Service]
+ExecStartPost=/usr/bin/systemctl --no-block start $unit
+UNIT
 
 # systemd cannot remove inherited ordering dependencies with a drop-in.
 awk '
