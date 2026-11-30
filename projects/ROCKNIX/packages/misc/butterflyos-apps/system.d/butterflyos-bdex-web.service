@@ -1,6 +1,7 @@
 [Unit]
 Description=Bdex read-only LAN collection viewer
-After=network.target
+After=network.target systemd-tmpfiles-setup.service
+RequiresMountsFor=/storage
 ConditionPathExists=/storage/.config/butterflyos/bdex-web.json
 
 [Service]
@@ -12,7 +13,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 ReadOnlyPaths=/storage
-ReadWritePaths=/storage/.config/butterflyos/apps
+ReadWritePaths=/storage/.config/butterflyos/apps/operation.lock /storage/.config/butterflyos/apps/locks/bdex.lock
 PrivateTmp=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
