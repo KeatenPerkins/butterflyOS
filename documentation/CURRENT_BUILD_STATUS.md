@@ -1,5 +1,13 @@
 # Current build and test status
 
+## Stable build 20261203
+
+The Miyoo Flip V1/V2 development OTA passed the maintainer’s hardware checks.
+The stable image and OTA use the same system and kernel payloads.
+See the [v1.9.1 release notes](RELEASE_NOTES_v1.9.1.md).
+
+## Historical testing records
+
 Reviewed: 2026-11-06.
 
 ## Prepared release candidate — build 20261106
