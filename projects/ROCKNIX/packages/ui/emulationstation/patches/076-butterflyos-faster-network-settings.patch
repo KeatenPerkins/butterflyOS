@@ -1,0 +1,21 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -6130,7 +6130,8 @@
+ 
+ 	auto optionsChannels = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LOCAL NETWORK CHANNEL"), false);
+ 
+-	std::vector<std::string> availableChannels = ApiSystem::getInstance()->getAvailableChannels();
++	const auto availableChannels = baseAdhocEnabled
++		? ApiSystem::getInstance()->getAvailableChannels() : std::vector<std::string>{};
+ 	std::string selectedChannel = SystemConf::getInstance()->get("wifi.adhoc.channel");
+ 
+ 	if (selectedChannel.empty())
+@@ -6260,7 +6261,7 @@
+ 		});
+ 
+ 	auto sshCommand = std::make_shared<TextComponent>(mWindow,
+-		"ssh root@" + ApiSystem::getInstance()->getIpAddress(), font, color);
++		"ssh root@" + ipAddress, font, color);
+ 	s->addWithDescription(_("HOW TO CONNECT"), _("Run this command on another computer. Password login works only while SSH is enabled."), sshCommand);
+ 
+ 	s->addGroup(_("OTHER NETWORK SERVICES"));

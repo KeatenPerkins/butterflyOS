@@ -27,7 +27,7 @@ DEFAULT_CHAN="6"
 case "${1}" in
   radio-status)
     [ -n "${NMCLI}" ] || { echo unknown; exit 1; }
-    state=$("${NMCLI}" -t -f WIFI radio 2>/dev/null) || { echo unknown; exit 1; }
+    state=$("${NMCLI}" -w 2 -t -f WIFI radio 2>/dev/null) || { echo unknown; exit 1; }
     case "${state}" in
       enabled|disabled) echo "${state}" ;;
       *) echo unknown; exit 1 ;;
@@ -57,10 +57,28 @@ case "${1}" in
     ;;
 esac
 
+# AP support is a driver capability. Query it without waiting for iwd.
+if [ "${1}" = has_ap_mode ]; then
+  [ -n "${WIFI_DEV}" ] || exit 1
+  phy=$(readlink "/sys/class/net/${WIFI_DEV}/phy80211") || exit 1
+  iw phy "${phy##*/}" info | grep -Eq '^[[:space:]]*\*[[:space:]]+AP[[:space:]]*$'
+  exit
+fi
+
 # Exit the script if the WiFi device isn't available
 [ -z "${WIFI_DEV}" ] && exit 0
 [ ! -d "/sys/class/net/${WIFI_DEV}" ] && exit 0
 [ -z "${NMCLI}" ] && exit 0
+
+# Menu queries only read current state. They do not wait for iwd or change settings.
+case "${1}" in
+  status)
+    # NetworkManager can reconnect to a saved profile other than wifi.ssid.
+    "${NMCLI}" -w 2 -g GENERAL.CONNECTION device show "${WIFI_DEV}" 2>/dev/null |
+      sed -n '1{/^--$/d;p;}'
+    exit
+    ;;
+esac
 
 SSID="${2:-$(get_setting wifi.ssid 2>/dev/null)}"
 PSK="${3:-$(get_setting wifi.key 2>/dev/null)}"
@@ -219,17 +237,6 @@ pin_wifi() {
     done
 }
 
-has_ap_mode() {
-  wait_for_wifi
-
-  PHY=$(basename "$(readlink /sys/class/net/${WIFI_DEV}/phy80211)")
-  if iwctl adapter "$PHY" show | grep -q 'SupportedModes.*ap'; then
-    exit 0
-  else
-    exit 1
-  fi
-}
-
 case "${1}" in
   # enable/disable are handled by the early exit above, before the WIFI_DEV
   # guard, so that they still work when the chip is powered off and no wlan
@@ -263,17 +270,8 @@ case "${1}" in
   list)
     list_wifi
     ;;
-  status)
-    # Report the connection NetworkManager is actually using.  This may differ
-    # from wifi.ssid when another saved network was selected automatically.
-    "${NMCLI}" -g GENERAL.CONNECTION device show "${WIFI_DEV}" 2>/dev/null |
-      sed -n '1{/^--$/d;p;}'
-    ;;
   channels)
     iw list | awk '/[0-9] MHz \[/ && ! /disabled|radar|no IR/ { gsub(/^.*\[/,""); gsub(/\].*$/,""); print}'
-    ;;
-  has_ap_mode)
-    has_ap_mode
     ;;
   scan)
     "${NMCLI}" dev wifi rescan ifname "${WIFI_DEV}" 2>/dev/null
