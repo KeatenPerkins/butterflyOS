@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a stalled Flip Wi-Fi reconnect
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=20s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

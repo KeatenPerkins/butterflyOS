@@ -1,0 +1,19 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -6002,5 +6002,6 @@
+ 	s->addGroup(_("INFORMATION"));
+ 
+-	auto ip = std::make_shared<TextComponent>(mWindow, ApiSystem::getInstance()->getIpAddress(), font, color);
++	const std::string ipAddress = ApiSystem::getInstance()->getIpAddress();
++	auto ip = std::make_shared<TextComponent>(mWindow, ipAddress, font, color);
+ 	s->addWithLabel(_("IP ADDRESS"), ip);
+ 
+@@ -6008,6 +6009,6 @@
+ 	s->addWithLabel(_("CONNECTED WI-FI"), activeWifi);
+ 
+-	auto status = std::make_shared<TextComponent>(mWindow, ApiSystem::getInstance()->ping() ? _("CONNECTED") : _("NOT CONNECTED"), font, color);
+-	s->addWithLabel(_("INTERNET STATUS"), status);
++	auto status = std::make_shared<TextComponent>(mWindow, ipAddress != "NOT CONNECTED" ? _("CONNECTED") : _("NOT CONNECTED"), font, color);
++	s->addWithLabel(_("NETWORK STATUS"), status);
+ 
+ 	// Network Indicator

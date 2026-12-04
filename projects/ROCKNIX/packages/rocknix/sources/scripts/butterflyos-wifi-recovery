@@ -1,0 +1,54 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. /etc/profile
+export LC_ALL=C
+state=/run/butterflyos-wifi-recovery
+readiness() {
+    [ "$(get_setting wifi.enabled)" = 1 ] &&
+        [ "$(get_setting wifi.adhoc.enabled)" != 1 ] &&
+        [ -n "$(get_setting wifi.ssid)" ] &&
+        [ "$(nmcli -w 3 -t -f WIFI radio)" = enabled ]
+}
+
+if ! readiness; then
+    rm -f "$state"
+    exit 0
+fi
+
+case "$(nmcli -w 3 -g GENERAL.STATE device show wlan0 2>/dev/null)" in
+    '100 (connected)')
+        rm -f "$state"
+        exit 0
+        ;;
+    '30 (disconnected)'|'120 (failed)') ;;
+    *) exit 0 ;;
+esac
+
+count=0
+if [ -f "$state" ]; then
+    read -r count < "$state"
+fi
+case "$count" in
+    attempted) exit 0 ;;
+    0|1|2) ;;
+    *) count=0 ;;
+esac
+if [ "$count" -lt 2 ]; then
+    printf '%s\n' "$((count + 1))" > "$state"
+    exit 0
+fi
+
+# Allow one reset per outage and leave saved profiles intact.
+readiness || exit 0
+case "$(nmcli -w 3 -g GENERAL.STATE device show wlan0 2>/dev/null)" in
+    '30 (disconnected)'|'120 (failed)') ;;
+    *) exit 0 ;;
+esac
+printf '%s\n' attempted > "$state"
+echo 'Wi-Fi is still disconnected after three checks. Cycling the radio once.'
+nmcli -w 5 radio wifi off || exit 1
+sleep 3
+if [ "$(get_setting wifi.enabled)" = 1 ] && [ "$(get_setting wifi.adhoc.enabled)" != 1 ]; then
+    wifictl enable
+fi

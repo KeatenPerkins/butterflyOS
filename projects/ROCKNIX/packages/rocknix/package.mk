@@ -111,8 +111,9 @@ EOF
       echo "system.roms.direct=1" >> ${INSTALL}/usr/config/system/configs/system.cfg
     fi
     enable_service butterflyos-menu-hotkey.service
+    enable_service butterflyos-wifi-recovery.timer
   else
-    rm -f ${INSTALL}/usr/bin/butterflyos-menu-hotkey
+    rm -f ${INSTALL}/usr/bin/butterflyos-menu-hotkey ${INSTALL}/usr/bin/butterflyos-wifi-recovery
   fi
 
   ### Disable automount on AMD64

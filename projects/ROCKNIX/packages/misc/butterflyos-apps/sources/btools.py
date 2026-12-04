@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Signed app catalog and versioned, data-preserving tool installation."""
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
 import json
@@ -323,7 +323,16 @@ class Manager:
 
     def install(self, ident):
         require(IDENTIFIER.fullmatch(ident), 'Invalid app ID')
-        with lock(self.root / 'operation.lock'), lock(self.directory('locks') / (ident + '.lock')):
+        with ExitStack() as restore, lock(self.root / 'operation.lock'):
+            if ident == 'bdex' and not self.local_test:
+                service = 'butterflyos-bdex-web.service'
+                if subprocess.run(['systemctl', 'is-active', '--quiet', service],
+                                  stderr=subprocess.DEVNULL).returncode == 0:
+                    self.progress('Pausing the Bdex web viewer...')
+                    subprocess.run(['systemctl', 'stop', service], check=True)
+                    # The viewer needs both installer locks when it starts.
+                    restore.callback(subprocess.run, ['systemctl', 'start', service], check=True)
+            restore.enter_context(lock(self.directory('locks') / (ident + '.lock')))
             catalog = self.catalog()
             app = next((app for app in catalog['apps'] if app['id'] == ident), None)
             require(app is not None and self.offered(ident), 'This app is not offered on this device')

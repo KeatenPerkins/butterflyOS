@@ -1,0 +1,9 @@
+[Unit]
+Description=ButterflyOS Flip Wi-Fi reconnect recovery
+After=NetworkManager.service
+ConditionPathExists=/usr/bin/butterflyos-wifi-recovery
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/butterflyos-wifi-recovery
+TimeoutStartSec=40
