@@ -1,4 +1,7 @@
 STATE=$(get_setting ssh.enabled)
+if [ "$STATE" = 1 ] && ! /usr/bin/butterflyos-device-password-ready; then
+  STATE=0
+fi
 SVC="sshd"
 CONF="sshd.conf"
 DAEMONS=("sshd")

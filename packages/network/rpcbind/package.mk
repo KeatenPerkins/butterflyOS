@@ -20,5 +20,7 @@ PKG_CONFIGURE_OPTS_TARGET="ac_cv_header_rpcsvc_mount_h=no \
                            --with-rpcuser=root"
 
 post_install() {
-  enable_service rpcbind.service
+  if [ "${IMAGE_SUBDEVICE}" != "Miyoo_Flip_V2" ]; then
+    enable_service rpcbind.service
+  fi
 }

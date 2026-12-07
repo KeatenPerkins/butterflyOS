@@ -5,6 +5,7 @@ ConditionKernelCommandLine=|ssh
 ConditionPathExists=|/storage/.cache/services/sshd.conf
 
 [Service]
+ExecCondition=/usr/bin/butterflyos-device-password-ready
 Restart=on-failure
 EnvironmentFile=-/storage/.cache/services/sshd.conf
 ExecStartPre=-/bin/sh -c 'mkdir -p /storage/.cache/ssh'

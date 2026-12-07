@@ -4,6 +4,7 @@ Wants=network-pre.target
 After=network-pre.target
 
 [Service]
+ExecCondition=/usr/bin/butterflyos-device-password-ready
 ExecStart=/usr/bin/butterflyos-web-server
 KillMode=control-group
 Restart=on-failure

@@ -1,4 +1,27 @@
+# Migrate the exact stock configuration. Preserve deliberate custom shares.
+legacy_hash=338f587e4a3a3bf12f4bed6888a32a8ce61318792cf5ae3f2a28f72a11f3f521
+samba_config=/storage/.config/smb.conf
+legacy_config=0
+if [ -f "$samba_config" ] &&
+   [ "$(sha256sum "$samba_config" | cut -d' ' -f1)" = "$legacy_hash" ]; then
+  legacy_config=1
+  set_setting samba.enabled 0
+  if [ "$(get_setting samba.enabled)" = 0 ]; then
+    temp_config=$(mktemp "${samba_config}.XXXXXX")
+    if [ -n "$temp_config" ]; then
+      if cp /usr/config/smb.conf "$temp_config"; then
+        mv -f "$temp_config" "$samba_config"
+      fi
+      rm -f "$temp_config"
+    fi
+  fi
+fi
+
 STATE=$(get_setting samba.enabled)
+if [ "$legacy_config" = 1 ] ||
+   { [ "$STATE" = 1 ] && ! /usr/bin/butterflyos-device-password-ready; }; then
+  STATE=0
+fi
 SVC="samba"
 CONF="smb.conf"
 DAEMONS=("nmbd" "smbd")

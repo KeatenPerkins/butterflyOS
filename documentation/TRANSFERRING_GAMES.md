@@ -51,8 +51,8 @@ are identical, the OS-card copy takes precedence.
 
 On older releases, use **Settings → Network Settings** for **Set SSH Password**
 and **Web File Transfer**. The device password is shared with SSH, and Web File
-Transfer works with SSH off. When you’re done transferring files, turn Web File
-Transfer off from the same menu.
+Transfer works with SSH off. It uses plain HTTP, so use it only on a trusted
+local network. Turn Web File Transfer off from the same menu when you finish.
 
 ## Option 2: Remove the SD card and copy with a computer
 
@@ -78,21 +78,21 @@ inserting or removing either card.
 
 ## Option 3: SMB network file sharing
 
-Enable **Enable Samba** under **Other Network Services** in Network Settings.
-Use the device IP shown there; `192.168.1.20` below is only an example.
+Set a device password first. In Network Settings, turn on **Enable Samba**
+under **Other Network Services**. Use the IP shown on your Flip. The address
+`192.168.1.20` below is an example.
 
 - Windows: enter `\\192.168.1.20\games-roms` in File Explorer's address bar.
 - macOS: Finder → Go → Connect to Server, then enter
-  `smb://192.168.1.20/games-roms` and connect as Guest.
+  `smb://192.168.1.20/games-roms`.
 - Linux: open `smb://192.168.1.20/games-roms` in a file manager supporting SMB.
 
 Open the system folder and copy games into it. For a mounted second card, use
 the `games-external` share, then its `roms/<system>` folder.
 
-The current Samba shares allow guest access; they do not use your SSH password
-for authentication. Some Windows installations block guest SMB connections.
-If that happens, use Web File Transfer or SFTP rather than weakening your
-computer's security settings. Disable Samba when it is not needed.
+Sign in as **`root`** with your device password. If you update from an older
+image with the stock Samba configuration, re-enable Samba to use the new
+authenticated game shares. Disable Samba when you finish transferring files.
 
 ## Option 4: SFTP or SCP over SSH
 
