@@ -99,7 +99,9 @@ EOF
   then
     mkdir -p ${INSTALL}/usr/share/butterflyos
     printf '%s\n' 'Miyoo_Flip_V2' > ${INSTALL}/usr/share/butterflyos/update-device
-    sed -i -e "s#^ssh.enabled=1$#ssh.enabled=0#" -e "s#^samba.enabled=1$#samba.enabled=0#" ${INSTALL}/usr/config/system/configs/system.cfg
+    sed -i -e 's#^ssh\.enabled=1$#ssh.enabled=0#' \
+           -e 's#^samba\.enabled=1$#samba.enabled=0#' \
+           "${INSTALL}/usr/config/system/configs/system.cfg"
     if grep -q '^system.hostname=' ${INSTALL}/usr/config/system/configs/system.cfg; then
       sed -i "s#^system.hostname=.*#system.hostname=butterflyos#g" ${INSTALL}/usr/config/system/configs/system.cfg
     else
