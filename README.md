@@ -30,7 +30,7 @@ Start here:
 - [Documentation index](documentation/README.md)
 - [Compatibility matrix](documentation/BUTTERFLYOS_ALPHA_COMPATIBILITY_MATRIX.md)
 - [Known issues](documentation/KNOWN_ISSUES.md)
-- [Latest release notes](https://github.com/KeatenPerkins/butterflyOS/releases/latest)
+- [v1.9.3 release notes](documentation/RELEASE_NOTES_v1.9.3.md)
 - [Building from source](documentation/BUILDING.md)
 
 Project direction is documented in the [vision](docs/VISION.md) and
