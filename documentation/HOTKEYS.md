@@ -20,8 +20,11 @@ the native built-in layout and external-controller command layout differ.
 | M + R1 | Toggle fast-forward |
 | M + L1 | Rewind when supported and enabled |
 | M + X | Toggle the FPS display |
-| M + Up | Increase screen brightness |
-| M + Down | Decrease screen brightness |
+| M + Volume Up | Increase screen brightness |
+| M + Volume Down | Decrease screen brightness |
+
+Brightness uses the Flip’s built-in M and volume buttons. Volume buttons
+pressed without M still adjust audio.
 
 Press Start twice while continuing to hold M. The two presses must occur close
 together; this protects against accidental exits. A clean exit creates the

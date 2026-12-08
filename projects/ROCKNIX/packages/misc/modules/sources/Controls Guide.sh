@@ -16,7 +16,7 @@ Left/Right   Select save-state slot
 R1           Toggle fast-forward
 L1           Rewind when enabled for that system
 X            Toggle FPS display
-Up/Down      Adjust screen brightness
+Volume + / -  Adjust screen brightness (built-in buttons)
 
 SAVE PROTECTION
 Reopening a cleanly exited game automatically resumes it.

@@ -97,6 +97,11 @@ FUNCTION_HOTKEY_HAT_DOWN_EVENT="*(ABS_HAT0Y), value 1*"
 FUNCTION_HOTKEY_HAT_RIGHT_EVENT="*(ABS_HAT0X), value 1*"
 FUNCTION_HOTKEY_HAT_LEFT_EVENT="*(ABS_HAT0X), value -1*"
 
+FLIP_BRIGHTNESS_HOTKEY=false
+BRIGHTNESS_UP_PRESSED=false
+BRIGHTNESS_DOWN_PRESSED=false
+[ "${QUIRK_DEVICE}" = "Miyoo Flip" ] && FLIP_BRIGHTNESS_HOTKEY=true
+
 DPAD_EVENTS=$(get_setting key.dpad.events)
 MENU_BRIGHTNESS_LAYOUT=false
 MENU_BRIGHTNESS_UP_PRESSED=false
@@ -105,7 +110,9 @@ if [ "${KEYA_MODIFIER}" = "BTN_MODE" ]; then
   MENU_BRIGHTNESS_LAYOUT=true
 fi
 
-if [ -z "${DPAD_EVENTS}" ]; then
+if [ "${FLIP_BRIGHTNESS_HOTKEY}" = true ]; then
+  DPAD_EVENTS=false
+elif [ -z "${DPAD_EVENTS}" ]; then
   # Handhelds with a dedicated Menu function key get useful on-the-fly
   # brightness controls by default. Other devices retain ROCKNIX behavior.
   DPAD_EVENTS="${MENU_BRIGHTNESS_LAYOUT}"
@@ -186,6 +193,18 @@ stop_volume_repeat() {
         ${DEBUG} && log $0 "Stopped volume repeat with PID: ${VOLUME_REPEAT_PID}"
     fi
     VOLUME_REPEAT_PID=""
+}
+
+brightness_hotkey_active() {
+  [ "${BRIGHTNESS_UP_PRESSED}" = true ] || [ "${BRIGHTNESS_DOWN_PRESSED}" = true ]
+}
+
+adjust_flip_brightness() {
+  if brightness "$1"; then
+    local current
+    current=$(get_setting display.brightness)
+    /usr/bin/mako-notify "Brightness: ${current}%"
+  fi
 }
 
 ### Simple functions to execute button actions, including global kill.
@@ -341,6 +360,7 @@ set +e
         if [[ "${line}" =~ ${PRESS} ]]; then
           ${DEBUG} && log $0 "${FUNCTION_MODIFIER_A_EVENT}: Pressed"
           FN_A_PRESSED=true
+          [ "${FLIP_BRIGHTNESS_HOTKEY}" = true ] && stop_volume_repeat
         elif [[ "${line}" =~ ${RELEASE} ]]; then
           ${DEBUG} && log $0 "${FUNCTION_MODIFIER_A_EVENT}: Released"
           FN_A_PRESSED=false
@@ -359,42 +379,52 @@ set +e
         if [[ "${line}" =~ ${PRESS} ]]; then
           ${DEBUG} && log $0 "Volume Up: Pressed"
           VOLUME_UP_PRESSED=true
-          # Only start volume repeat if no function keys are pressed
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+          if [ "${FLIP_BRIGHTNESS_HOTKEY}" = true ] && [ "${FN_A_PRESSED}" = true ]; then
+            stop_volume_repeat
+            VOLUME_UP_PRESSED=false
+            BRIGHTNESS_UP_PRESSED=true
+            adjust_flip_brightness up
+          elif ! brightness_hotkey_active && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             start_volume_repeat up
-          else
-            # If function keys are pressed, use the original behavior
+          elif ! brightness_hotkey_active; then
             execute_action up
           fi
         elif [[ "${line}" =~ ${RELEASE} ]]; then
           ${DEBUG} && log $0 "Volume Up: Released"
-          VOLUME_UP_PRESSED=false
           stop_volume_repeat
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+          if [ "${BRIGHTNESS_UP_PRESSED}" = true ]; then
+            BRIGHTNESS_UP_PRESSED=false
+          elif ! brightness_hotkey_active && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             CUR_VOLUME=$(get_setting "audio.volume")
             /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
           fi
+          VOLUME_UP_PRESSED=false
         fi
       ;;
       (${FUNCTION_VOLUME_DOWN_EVENT})
         if [[ "${line}" =~ ${PRESS} ]]; then
           ${DEBUG} && log $0 "Volume Down: Pressed"
           VOLUME_DOWN_PRESSED=true
-          # Only start volume repeat if no function keys are pressed
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+          if [ "${FLIP_BRIGHTNESS_HOTKEY}" = true ] && [ "${FN_A_PRESSED}" = true ]; then
+            stop_volume_repeat
+            VOLUME_DOWN_PRESSED=false
+            BRIGHTNESS_DOWN_PRESSED=true
+            adjust_flip_brightness down
+          elif ! brightness_hotkey_active && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             start_volume_repeat down
-          else
-            # If function keys are pressed, use the original behavior
+          elif ! brightness_hotkey_active; then
             execute_action down
           fi
         elif [[ "${line}" =~ ${RELEASE} ]]; then
           ${DEBUG} && log $0 "Volume Down: Released"
-          VOLUME_DOWN_PRESSED=false
           stop_volume_repeat
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+          if [ "${BRIGHTNESS_DOWN_PRESSED}" = true ]; then
+            BRIGHTNESS_DOWN_PRESSED=false
+          elif ! brightness_hotkey_active && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             CUR_VOLUME=$(get_setting "audio.volume")
             /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
           fi
+          VOLUME_DOWN_PRESSED=false
         fi
       ;;
       (${FUNCTION_POWER_PRESSED_EVENT})
@@ -427,7 +457,7 @@ set +e
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_B_EVENT}: Pressed"
           HOTKEY_B_PRESSED=true
           # Example: if A and C are also pressed => kill something
-          if [ "${HOTKEY_A_PRESSED}" = true ] && [ "${HOTKEY_C_PRESSED}" = true ]; then
+          if [ "${HOTKEY_A_PRESSED}" = true ] && [ "${HOTKEY_C_PRESSED}" = true ] && ! brightness_hotkey_active; then
             execute_kill
           fi
         elif [[ "${line}" =~ ${RELEASE} ]]; then
@@ -440,7 +470,7 @@ set +e
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_C_EVENT}: Pressed"
           HOTKEY_C_PRESSED=true
           # Example: if A and B are also pressed => kill something
-          if [ "${HOTKEY_A_PRESSED}" = true ] && [ "${HOTKEY_B_PRESSED}" = true ]; then
+          if [ "${HOTKEY_A_PRESSED}" = true ] && [ "${HOTKEY_B_PRESSED}" = true ] && ! brightness_hotkey_active; then
             execute_kill
           fi
         elif [[ "${line}" =~ ${RELEASE} ]]; then
@@ -503,13 +533,13 @@ set +e
         fi
       ;;
       (${FUNCTION_HOTKEY_TOUCH_EVENT})
-        if [ "${FN_A_PRESSED}" = true ] && [ "${TOUCHSCREEN_EVENTS}" = true ]; then
+        if [ "${FN_A_PRESSED}" = true ] && [ "${TOUCHSCREEN_EVENTS}" = true ] && ! brightness_hotkey_active; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_TOUCH_EVENT}: Toggle Touchscreen Keyboard"
           kill -34 $(pidof wvkbd-mobintl)
         fi
       ;;
       (${FUNCTION_HOTKEY_BTN_EAST_EVENT})
-        if [ "${HOTKEY_A_PRESSED}" = true ]; then
+        if [ "${HOTKEY_A_PRESSED}" = true ] && ! brightness_hotkey_active; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_BTN_EAST_EVENT}: Screenshot"
           /usr/bin/rocknix-screenshot
           # Display notification if 'success' exit code
@@ -518,13 +548,13 @@ set +e
         fi
       ;;
      (${FUNCTION_HOTKEY_BTN_WEST_EVENT})
-        if [ "${HOTKEY_A_PRESSED}" = true ]; then
+        if [ "${HOTKEY_A_PRESSED}" = true ] && ! brightness_hotkey_active; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_BTN_WEST_EVENT}: Config MangoHud"
           /usr/bin/mangohud_set toggle
         fi
       ;;
      (${FUNCTION_HOTKEY_BTN_NORTH_EVENT})
-       if [ "${HOTKEY_A_PRESSED}" = true ]; then
+       if [ "${HOTKEY_A_PRESSED}" = true ] && ! brightness_hotkey_active; then
          ${DEBUG} && log $0 "${FUNCTION_HOTKEY_BTN_NORTH_EVENT}: Opening Game Guide"
          /usr/bin/game-guides-tool
        fi
