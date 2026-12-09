@@ -28,6 +28,9 @@ LIBRETRO_CORES="81-lr a5200-lr arduous-lr atari800-lr b2-lr beetle-gba-lr beetle
                 same_cdi-lr sameboy-lr sameduck-lr scummvm-lr skyemu-lr smsplus-gx-lr snes9x-lr snes9x2002-lr snes9x2005_plus-lr        \
                 snes9x2010-lr stella-lr supersnes9x-lr swanstation-lr tgbdual-lr theodore-lr tic80-lr uae4arm uzem-lr vba-next-lr       \
                 vbam-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr xmil-lr wasm4-lr yabasanshiro-lr"
+if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+  LIBRETRO_CORES+=" arqgba-lr arqnes-lr arqsnes-lr arqn64-lr ludicrousn64-lr"
+fi
 
 ### aarch64 libretro and sa cores
 if [ "${ARCH}" = "aarch64" ]; then
@@ -523,6 +526,9 @@ makeinstall_target() {
     GBA_DEFAULT_GPSP=true
   fi
   add_emu_core gba retroarch mgba ${GBA_DEFAULT_MGBA}
+  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+    add_emu_core gba retroarch arq_gba false
+  fi
   add_emu_core gba retroarch vbam false
   add_emu_core gba retroarch vba_next false
   add_emu_core gba retroarch beetle_gba false
@@ -941,6 +947,10 @@ makeinstall_target() {
 
   ### Nintendo 64
   add_emu_core n64 retroarch mupen64plus_next true
+  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+    add_emu_core n64 retroarch arq_n64 false
+    add_emu_core n64 retroarch km_ludicrousn64_2k24_xtreme_amped false
+  fi
   if [ "${PREFER_GLES}" = "yes" ]; then
     # This core only has gles renderer
     add_emu_core n64 retroarch mupen64plus false
@@ -1063,6 +1073,9 @@ makeinstall_target() {
 
   ### Nintendo NES
   add_emu_core nes retroarch nestopia true
+  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+    add_emu_core nes retroarch arq_nes false
+  fi
   add_emu_core nes retroarch fceumm false
   add_emu_core nes retroarch quicknes false
   add_emu_core nes retroarch mesen false
@@ -1469,6 +1482,9 @@ makeinstall_target() {
 
   ### Nintendo SNES
   add_emu_core snes retroarch snes9x true
+  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+    add_emu_core snes retroarch arq_snes false
+  fi
   add_emu_core snes retroarch snes9x2010 false
   add_emu_core snes retroarch snes9x2002 false
   add_emu_core snes retroarch snes9x2005_plus false

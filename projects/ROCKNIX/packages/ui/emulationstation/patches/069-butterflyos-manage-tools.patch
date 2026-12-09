@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/es-app/src/guis/GuiBtools.h
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,391 @@
 +#pragma once
 +#include <array>
 +#include <future>
@@ -15,6 +15,7 @@
 +#include "guis/GuiMsgBox.h"
 +#include <cstdio>
 +#include <unistd.h>
++#include <SDL_events.h>
 +#include <sys/wait.h>
 +#include <rapidjson/document.h>
 +
@@ -169,7 +170,17 @@
 +            return CatalogResult{command("list"), refresh, error};
 +        });
 +        mLookup = lookup.get_future();
-+        std::thread(std::move(lookup)).detach();
++        // A completed lookup must wake the event loop even without controller input.
++        static const Uint32 catalogReadyEvent = SDL_RegisterEvents(1);
++        std::thread([lookup = std::move(lookup)]() mutable {
++            lookup(); // The future is ready before the event is queued.
++            if (catalogReadyEvent != static_cast<Uint32>(-1))
++            {
++                SDL_Event event{};
++                event.type = catalogReadyEvent;
++                SDL_PushEvent(&event);
++            }
++        }).detach();
 +    }
 +    std::shared_ptr<bool> mChanged = std::make_shared<bool>(false);
 +    static std::string text(const rapidjson::Value& value, const char* key)
@@ -319,7 +330,12 @@
 +        };
 +        auto error = mRefreshError.empty() ? text(data, "error") : mRefreshError;
 +        if (mChecking)
-+            addGroup(mPendingAction.first.empty() ? "CHECKING FOR TOOLS…" : "CHECKING FOR TOOLS… YOUR ACTION WILL START NEXT");
++        {
++            if (apps.Empty() && installed.ObjectEmpty() && bundled.ObjectEmpty())
++                addEntry("LOADING TOOLS…");
++            else
++                addGroup(mPendingAction.first.empty() ? "CHECKING FOR TOOLS…" : "CHECKING FOR TOOLS… YOUR ACTION WILL START NEXT");
++        }
 +        else if (!mRefreshError.empty())
 +        {
 +            const bool offline = error.find("Connect to Wi-Fi") != std::string::npos;
