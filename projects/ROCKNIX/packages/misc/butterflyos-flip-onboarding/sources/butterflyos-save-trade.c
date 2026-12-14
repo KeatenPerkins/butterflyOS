@@ -123,13 +123,13 @@ static void print_gen2_details(const struct pksav_gen2_pc_pokemon* pokemon) {
 
 static void print_gen3_details(const struct pksav_gen3_pc_pokemon* pokemon) {
     uint32_t personality = pksav_littleendian32(pokemon->personality);
-    printf("\tmoves=%u,%u,%u,%u\theld=%u\tnature=%s\n",
+    printf("\tmoves=%u,%u,%u,%u\theld=%u\tnature=%s\tability_slot=%u\n",
            (unsigned) pksav_littleendian16(pokemon->blocks.attacks.moves[0]),
            (unsigned) pksav_littleendian16(pokemon->blocks.attacks.moves[1]),
            (unsigned) pksav_littleendian16(pokemon->blocks.attacks.moves[2]),
            (unsigned) pksav_littleendian16(pokemon->blocks.attacks.moves[3]),
            (unsigned) pksav_littleendian16(pokemon->blocks.growth.held_item),
-           nature_name(personality));
+           nature_name(personality), (unsigned)(pksav_littleendian32(pokemon->blocks.misc.iv_egg_ability) >> 31));
 }
 
 static void decoded_text(const uint8_t* encoded, size_t characters,
@@ -1145,17 +1145,60 @@ static enum pksav_error export_gen2_text_to_gen3(const uint8_t* input, size_t ch
     return PKSAV_ERROR_NONE;
 }
 
+struct migration_options {
+    unsigned nature, ability, source_ratio, destination_ratio;
+};
+
+static bool migration_pid(uint32_t initial, uint16_t dvs, unsigned species,
+                          const struct migration_options* options, uint32_t* result) {
+    const unsigned attack = dvs >> 12;
+    const bool female = options->source_ratio == 254 ||
+                        (options->source_ratio < 254 && attack * 16 < options->source_ratio);
+    const unsigned letter = (((dvs >> 7) & 0xc0) | ((dvs >> 5) & 0x30) |
+                             ((dvs >> 3) & 0x0c) | ((dvs >> 1) & 3)) / 10;
+    for (uint32_t delta = 0; delta < 0x100000u; ++delta) {
+        const uint32_t pid = initial + delta;
+        if (!pid || pid % 25 != (options->nature < 25 ? options->nature : initial % 25) ||
+            (options->ability < 2 && (pid & 1) != options->ability)) continue;
+        if (options->source_ratio < 255 && options->destination_ratio < 255 &&
+            ((pid & 255) < options->destination_ratio) != female) continue;
+        if (species == 201) {
+            const unsigned form = (((pid >> 18) & 0xc0) | ((pid >> 12) & 0x30) |
+                                   ((pid >> 6) & 0x0c) | (pid & 3)) % 28;
+            if (form != letter) continue;
+        }
+        *result = pid;
+        return true;
+    }
+    return false;
+}
+
 static enum pksav_error convert_gen2_pc_to_gen3(const struct pksav_gen2_pc_pokemon* old_pokemon,
                                                unsigned national_species,
                                                struct pksav_gen3_pc_pokemon* converted,
                                                unsigned* cleared_item, unsigned* reduced_evs,
-                                               unsigned* cleared_moves) {
+                                               unsigned* cleared_moves,
+                                               const struct migration_options* options) {
     uint8_t gb_ivs[PKSAV_NUM_GB_IVS] = {0}, evs[6];
     size_t experience = 0;
     enum pksav_error error;
     memset(converted, 0, sizeof(*converted));
-    converted->personality = pksav_littleendian32(migration_personality(old_pokemon, national_species));
-    converted->ot_id.id = pksav_littleendian32((uint32_t)pksav_bigendian16(old_pokemon->ot_id));
+    uint32_t personality = migration_personality(old_pokemon, national_species);
+    if (options && !migration_pid(personality, pksav_bigendian16(old_pokemon->iv_data),
+                                  national_species, options, &personality))
+        return PKSAV_ERROR_PARAM_OUT_OF_RANGE;
+    const uint32_t trainer_id = pksav_bigendian16(old_pokemon->ot_id);
+    const uint32_t shiny_value = (personality >> 16) ^ (personality & 0xffffu) ^ trainer_id;
+    /* Gen II has DVs but no Secret ID. Derive the missing ID when necessary
+       so the Gen III record agrees with the source and keeps its stable PID. */
+    uint32_t secret_id = 0;
+    if (gen2_pokemon_is_shiny(old_pokemon)) {
+        if (shiny_value >= 8u) secret_id = shiny_value & ~7u;
+    } else if (shiny_value < 8u) {
+        secret_id = 8u;
+    }
+    converted->personality = pksav_littleendian32(personality);
+    converted->ot_id.id = pksav_littleendian32(trainer_id | (secret_id << 16));
     converted->language = pksav_littleendian16(PKSAV_GEN3_LANGUAGE_ENGLISH);
     converted->blocks.growth.species = pksav_littleendian16((uint16_t)national_species);
     converted->blocks.growth.held_item = pksav_littleendian16(gen2_held_item_to_gen3(old_pokemon->held_item, cleared_item));
@@ -1195,13 +1238,16 @@ static enum pksav_error convert_gen2_pc_to_gen3(const struct pksav_gen2_pc_pokem
     pksav_set_IV(PKSAV_IV_SPEED, (uint8_t)(gb_ivs[PKSAV_GB_IV_SPEED] * 2u + 1u), &converted->blocks.misc.iv_egg_ability);
     pksav_set_IV(PKSAV_IV_SPATK, (uint8_t)(gb_ivs[PKSAV_GB_IV_SPECIAL] * 2u + 1u), &converted->blocks.misc.iv_egg_ability);
     pksav_set_IV(PKSAV_IV_SPDEF, (uint8_t)(gb_ivs[PKSAV_GB_IV_SPECIAL] * 2u + 1u), &converted->blocks.misc.iv_egg_ability);
+    if (options && options->ability == 1)
+        converted->blocks.misc.iv_egg_ability |= pksav_littleendian32(UINT32_C(1) << 31);
     return PKSAV_ERROR_NONE;
 }
 
 static int copy_gen2_to_gen3(const char* source_path, unsigned source_box_num,
                              unsigned source_slot, unsigned national_species,
                              const char* destination_path, unsigned destination_box_num,
-                             unsigned destination_slot, const char* output_destination) {
+                             unsigned destination_slot, const char* output_destination,
+                             const struct migration_options* options) {
     struct pksav_gen2_save source;
     struct pksav_gen3_save destination;
     struct pksav_gen2_pokemon_box* source_box;
@@ -1245,7 +1291,10 @@ static int copy_gen2_to_gen3(const char* source_path, unsigned source_box_num,
     }
     old_pokemon = &source_box->entries[source_slot];
     if ((error = convert_gen2_pc_to_gen3(old_pokemon, national_species, &converted,
-                                         &cleared_item, &reduced_evs, &cleared_moves)) != PKSAV_ERROR_NONE) goto fail;
+                                         &cleared_item, &reduced_evs, &cleared_moves, options)) != PKSAV_ERROR_NONE) {
+        fprintf(stderr, "error=convert-pokemon:%s\n", pksav_strerror(error));
+        goto fail;
+    }
     if ((error = export_gen2_text_to_gen3(source_box->otnames[source_slot],
                                           PKSAV_GEN2_POKEMON_OTNAME_LENGTH, converted.otname,
                                           PKSAV_GEN3_POKEMON_OTNAME_LENGTH)) != PKSAV_ERROR_NONE ||
@@ -1678,6 +1727,8 @@ int main(int argc, char** argv) {
     }
     if (!strcmp(argv[1], "copy-gen2-to-gen3")) {
         unsigned national_species = 0;
+        struct migration_options options = {25, 2, 255, 255};
+        bool customize = false;
         for (int i = 2; i + 1 < argc; i += 2) {
             const char* key = argv[i];
             const char* value = argv[i + 1];
@@ -1692,15 +1743,28 @@ int main(int argc, char** argv) {
                      PKSAV_GEN3_NUM_POKEMON_BOXES - 1, &destination_box)) return 2;
             else if (!strcmp(key, "--destination-slot") && !parse_index(value,
                      PKSAV_GEN3_BOX_NUM_POKEMON - 1, &destination_slot)) return 2;
-            else if (!strcmp(key, "--national-species") && !parse_index(value,
-                     251u, &national_species)) return 2;
+            else if (!strcmp(key, "--national-species")) {
+                if (!parse_index(value, 251u, &national_species)) return 2;
+            } else if (!strcmp(key, "--nature")) {
+                if (!parse_index(value, 24, &options.nature)) return 2;
+                customize = true;
+            } else if (!strcmp(key, "--ability-slot")) {
+                if (!parse_index(value, 1, &options.ability)) return 2;
+                customize = true;
+            } else if (!strcmp(key, "--source-gender-ratio")) {
+                if (!parse_index(value, 255, &options.source_ratio)) return 2;
+                customize = true;
+            } else if (!strcmp(key, "--destination-gender-ratio")) {
+                if (!parse_index(value, 255, &options.destination_ratio)) return 2;
+            }
         }
         if (!source || !destination || !output_destination || !national_species) {
             usage(stderr); return 2;
         }
         return copy_gen2_to_gen3(source, source_box, source_slot, national_species,
                                  destination, destination_box, destination_slot,
-                                 output_destination);
+                                 output_destination,
+                                 customize ? &options : NULL);
     }
     if (!strcmp(argv[1], "evolve-gen1") || !strcmp(argv[1], "evolve-gen2") ||
         !strcmp(argv[1], "evolve-gen3")) {

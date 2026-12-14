@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-EXTRACTOR_VERSION = "6"
+EXTRACTOR_VERSION = "7"
 DEFAULT_CACHE_ROOT = "/storage/.config/butterflyos/save-trade/sprite-cache"
 GBA_BASE = 0x08000000
 
@@ -350,7 +350,7 @@ def collection_names(data):
                if 1 <= dex <= 386}
     if len(mapping) != 386 or set(mapping.values()) != set(range(1, 387)):
         raise CacheError('invalid-gen3-national-mapping')
-    names, types, ratios, growth, base_stats = {}, {}, {}, {}, {}
+    names, types, ratios, growth, base_stats, abilities = {}, {}, {}, {}, {}, {}
     for internal, dex in mapping.items():
         key = str(dex)
         name = decode_name(data[names_at + internal * 11:names_at + (internal + 1) * 11])
@@ -361,7 +361,16 @@ def collection_names(data):
         base_stats[key] = list(stats[:6])
         types[key] = list(dict.fromkeys(stats[6:8]))
         ratios[key], growth[key] = stats[16], stats[19]
+        abilities[key] = list(stats[22:24])
     encoded = lambda text: bytes(ord(c) - ord('A') + 0xbb for c in text)
+    names_at = data.find(encoded('STENCH') + b'\xff' + bytes(6) + encoded('DRIZZLE') + b'\xff')
+    ability_names = {}
+    if names_at >= 0:
+        for ident in {value for slots in abilities.values() for value in slots if value}:
+            start = names_at + (ident - 1) * 13
+            name = decode_name(data[start:start+13])
+            if name:
+                ability_names[str(ident)] = name
     table = data.find(encoded('NORMAL') + b'\xff' + encoded('FIGHT'))
     if table < 0:
         raise CacheError('missing-gen3-type-names')
@@ -373,7 +382,8 @@ def collection_names(data):
               for rate in set(growth.values())}
     return {'species': names, 'internal_to_national': {str(k): v for k, v in mapping.items()},
             'types': types, 'type_names': type_names, 'gender_ratios': ratios,
-            'growth_rates': growth, 'experience_tables': tables, 'base_stats': base_stats}
+            'growth_rates': growth, 'experience_tables': tables, 'base_stats': base_stats,
+            'abilities': abilities, 'ability_names': ability_names}
 
 
 def cache_rom(rom_path, cache_root, force=False):
