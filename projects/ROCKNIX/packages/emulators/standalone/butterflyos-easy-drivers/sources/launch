@@ -68,8 +68,14 @@ case "$emulator" in
     fi
     unset SDL_VIDEODRIVER
     export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=alsa EASYPSP_DRM=1
-    export EASYPSP_FACTORY_CONTROLS="$runtime/factory-controls-rg-ds.ini"
-    [[ -f "$settings/controls.ini" ]] || cp "$EASYPSP_FACTORY_CONTROLS" "$settings/controls.ini"
+    # SDL translates the Flip's physical M button to Guide. EasyPSP maps
+    # Guide to the pause key. Keep this database separate from other apps.
+    export SDL_GAMECONTROLLERCONFIG_FILE="$runtime/flip-gamecontrollerdb.txt"
+    export EASYPSP_FACTORY_CONTROLS="$runtime/flip-controls.ini"
+    if [[ ! -f "$settings/controls.ini" ]] ||
+       cmp -s "$settings/controls.ini" "$runtime/factory-controls-rg-ds.ini"; then
+      cp "$EASYPSP_FACTORY_CONTROLS" "$settings/controls.ini"
+    fi
     executable=("$runtime/PPSSPPSDL" --fullscreen)
     ;;
   *)
@@ -90,4 +96,7 @@ systemctl stop essway sway
 cd "$runtime"
 "${executable[@]}" "$rom" </dev/null &
 pid=$!
+if [[ "$emulator" == easypsp ]]; then
+  touch "$session/easypsp-hotkeys"
+fi
 wait "$pid"

@@ -121,94 +121,6 @@ class Manager:
         require(isinstance(profile, dict), 'Invalid device profile')
         require(profile.get('api') == 1 and isinstance(profile.get('id'), str), 'Unsupported OS app API')
         self.state_path = self.root / 'state.json'
-        self.sync_stamp = self.root / 'sync.stamp'
-
-    @staticmethod
-    def launcher_name(ident):
-        return {'blink': 'Blink.sh', 'bdex': 'Bdex.sh', 'bslap': 'Bslap.sh'}.get(ident, 'btools-' + ident + '.sh')
-
-    def boot_sync_current(self, config_path):
-        """Return True if a boot sync would be a no-op (nothing requires re-syncing).
-
-        A boot sync only needs to do work when the installed-app state, the image
-        profile (bundled set), or a launcher file has changed since the last
-        successful sync. Install/remove/rollback already call sync() directly,
-        so a clean reboot with no intervening change can skip the per-app loop.
-        """
-        try:
-            record = read_json(self.sync_stamp.read_bytes())
-        except (OSError, ValueError):
-            return False
-        if not isinstance(record, dict):
-            return False
-        try:
-            state_mtime = self.state_path.stat().st_mtime_ns
-            config_mtime = Path(config_path).stat().st_mtime_ns
-        except OSError:
-            return False
-        if record.get('state_mtime') != state_mtime:
-            return False
-        if record.get('config_mtime') != config_mtime:
-            return False
-        tools = self.profile.get('tools_directory')
-        if not tools:
-            return True
-        directory = Path(tools)
-        recorded = record.get('launchers', {})
-        if not isinstance(recorded, dict):
-            return False
-        idents = set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})) | set(self.state().get('removed', []))
-        if set(recorded) != idents:
-            return False
-        for ident in idents:
-            launcher = directory / self.launcher_name(ident)
-            try:
-                mtime = launcher.stat().st_mtime_ns
-            except OSError:
-                return False
-            if recorded.get(ident) != mtime:
-                return False
-        # The stock gamelist can be restored by 001-sync-modules after an OTA
-        # (which overwrites it with the image's copy that has no btools entries).
-        # The launcher/state/config checks above would still match in that case,
-        # so verify the gamelist actually contains each installed app's entry
-        # before allowing the skip — otherwise the tools vanish from the menu.
-        gamelist = directory / 'gamelist.xml'
-        if not gamelist.is_file():
-            return False
-        try:
-            entries = {game.findtext('path') for game in ET.parse(gamelist).getroot().findalls('game')}
-        except (OSError, ValueError):
-            return False
-        for ident in set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})):
-            if ident in self.state().get('removed', []):
-                continue
-            if not self.offered(ident):
-                continue
-            if './' + self.launcher_name(ident) not in entries:
-                return False
-        return True
-
-    def write_sync_stamp(self, config_path):
-        """Record the fingerprint of a just-completed successful boot sync."""
-        record = {'state_mtime': None, 'config_mtime': None, 'launchers': {}}
-        try:
-            record['state_mtime'] = self.state_path.stat().st_mtime_ns
-            record['config_mtime'] = Path(config_path).stat().st_mtime_ns
-        except OSError:
-            pass
-        tools = self.profile.get('tools_directory')
-        if tools:
-            directory = Path(tools)
-            launchers = {}
-            for ident in set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})) | set(self.state().get('removed', [])):
-                launcher = directory / self.launcher_name(ident)
-                try:
-                    launchers[ident] = launcher.stat().st_mtime_ns
-                except OSError:
-                    pass
-            record['launchers'] = launchers
-        atomic_json(self.sync_stamp, record)
 
     def offered(self, ident):
         return not (self.profile['id'] == 'miyoo-flip' and ident == 'pokedaisy')
@@ -506,20 +418,17 @@ class Manager:
         directory = Path(tools)
         directory.mkdir(parents=True, exist_ok=True)
         bundled = self.profile.get('bundled', {}).get(ident, {})
-        launcher = self.launcher_name(ident)
-        state = self.state()
-        item = state['apps'].get(ident, {}).get('current')
-        if not self.offered(ident) or (not item and (not bundled or ident in state.get('removed', []))):
+        launcher = {'blink': 'Blink.sh', 'bdex': 'Bdex.sh', 'bslap': 'Bslap.sh'}.get(ident, 'btools-' + ident + '.sh')
+        item = self.state()['apps'].get(ident, {}).get('current')
+        if not self.offered(ident) or (not item and (not bundled or ident in self.state().get('removed', []))):
             (directory / launcher).unlink(missing_ok=True)
             gamelist = directory / 'gamelist.xml'
             if gamelist.exists():
                 tree = ET.parse(gamelist)
-                matches = [game for game in tree.getroot().findalls('game')
-                           if game.findtext('path') in ('./' + launcher, str(directory / launcher))]
-                for game in matches:
-                    tree.getroot().remove(game)
-                if matches:
-                    self.write_gamelist(gamelist, tree)
+                for game in list(tree.getroot().findall('game')):
+                    if game.findtext('path') in ('./' + launcher, str(directory / launcher)):
+                        tree.getroot().remove(game)
+                self.write_gamelist(gamelist, tree)
             (directory / 'images' / ('btools-' + ident + '.png')).unlink(missing_ok=True)
             return
         command = self.profile.get('launcher_command', '/usr/bin/btools')
@@ -648,12 +557,8 @@ def main():
                           (lambda message: print(json.dumps({'progress': message}), flush=True)) if args.progress else None)
         if args.action == 'sync':
             with lock(manager.root / 'operation.lock'):
-                if manager.boot_sync_current(args.config):
-                    print(json.dumps({'ok': True}))
-                    return 0
                 for ident in set(manager.state()['apps']) | set(manager.profile.get('bundled', {})) | set(manager.state().get('removed', [])):
                     manager.sync(ident)
-                manager.write_sync_stamp(args.config)
         elif args.action == 'refresh':
             manager.refresh(config['catalog_url'])
         elif args.action == 'install':
