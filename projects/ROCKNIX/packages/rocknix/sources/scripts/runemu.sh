@@ -347,7 +347,14 @@ case ${EMULATOR} in
         RUNTHIS='${RUN_SHELL} "${ROMNAME}"'
       ;;
       *)
-        RUNTHIS='${RUN_SHELL} "/usr/bin/start_${CORE%-*}.sh" "${ROMNAME}" "${PLATFORM}"'
+        case "${PLATFORM}:${EMULATOR}" in
+          dreamcast:easycast|psp:easypsp)
+            RUNTHIS='${RUN_SHELL} /usr/bin/butterflyos-easy-start ${EMULATOR} "${ROMNAME}"'
+            ;;
+          *)
+            RUNTHIS='${RUN_SHELL} "/usr/bin/start_${CORE%-*}.sh" "${ROMNAME}" "${PLATFORM}"'
+            ;;
+        esac
       ;;
     esac
   ;;

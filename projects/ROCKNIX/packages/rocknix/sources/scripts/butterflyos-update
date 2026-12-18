@@ -177,9 +177,11 @@ def stage(manifest):
         raise ValueError("Update does not fit on the boot partition")
     temporary = DOWNLOADS / "download.part"
     try:
-        print("Downloading ButterflyOS " + manifest["version"] + "...", flush=True)
+        progress_label = "Downloading ButterflyOS " + manifest["version"]
+        print(progress_label + " >>> 0%", flush=True)
         digest = hashlib.sha256()
         size = 0
+        previous_percent = 0
         with request(manifest["url"]) as response, temporary.open("wb") as output:
             for block in iter(lambda: response.read(1024 * 1024), b""):
                 size += len(block)
@@ -187,6 +189,11 @@ def stage(manifest):
                     raise ValueError("Download exceeds expected size")
                 digest.update(block)
                 output.write(block)
+                percent = min(99, size * 100 // manifest["size"])
+                if percent >= previous_percent + 5 or (percent == 99 and previous_percent < 99):
+                    print(f"{progress_label} >>> {percent}%", flush=True)
+                    previous_percent = percent
+            print("Flushing download to the SD card...", flush=True)
             output.flush()
             os.fsync(output.fileno())
         if size != manifest["size"] or digest.hexdigest() != manifest["sha256"]:

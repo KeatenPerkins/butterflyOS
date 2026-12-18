@@ -11,6 +11,11 @@ PKG_TOOLCHAIN="manual"
 PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
           ppsspp-sa scummvmsa touchhle-sa vice-sa wine yabasanshiro-sa"
 
+if [ "${DEVICE}" = "RK3566" ] &&
+   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
+  PKG_DEPENDS_TARGET+=" butterflyos-easy-drivers"
+fi
+
 EMUS_32BIT=""
 
 PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
@@ -381,6 +386,9 @@ makeinstall_target() {
       ;;
   esac
   install_script "Start Flycast.sh"
+  if [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
+    add_emu_core dreamcast easycast easycast false
+  fi
   add_es_system dreamcast
 
   ### EasyRPG
@@ -1256,6 +1264,9 @@ makeinstall_target() {
   ### Sony Playstation Portable
   add_emu_core psp ppsspp ppsspp-sa true
   add_emu_core psp retroarch ppsspp false
+  if [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easypsp/PPSSPPSDL" ]; then
+    add_emu_core psp easypsp easypsp false
+  fi
   add_es_system psp
   install_script "Start PPSSPP.sh"
 

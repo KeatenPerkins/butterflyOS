@@ -5,13 +5,13 @@
  			if (carousel != nullptr && carousel->isHorizontalCarousel())
  			{
 -				if (config->isMappedLike("left", input) || config->isMappedLike("lefttrigger", input))
-+				if (config->isMappedLike("left", input) || config->isMappedLike("lefttrigger", input) || config->isMappedTo("leftshoulder", input))
++				if (config->isMappedLike("left", input) || config->isMappedLike("lefttrigger", input) || config->isMappedTo("leftshoulder", input) || config->isMappedTo("pageup", input))
  				{
  					mCarousel.moveSelectionBy(-1);
  					return true;
  				}
 -				if (config->isMappedLike("right", input) || config->isMappedLike("righttrigger", input))
-+				if (config->isMappedLike("right", input) || config->isMappedLike("righttrigger", input) || config->isMappedTo("rightshoulder", input))
++				if (config->isMappedLike("right", input) || config->isMappedLike("righttrigger", input) || config->isMappedTo("rightshoulder", input) || config->isMappedTo("pagedown", input))
  				{
  					mCarousel.moveSelectionBy(1);
  					return true;

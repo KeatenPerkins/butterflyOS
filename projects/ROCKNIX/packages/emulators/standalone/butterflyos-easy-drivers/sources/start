@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+
+emulator="$1"
+case "$emulator" in easycast|easypsp) ;; *) exit 2 ;; esac
+rom="$(readlink -f -- "$2")"
+[[ -f "$rom" ]]
+[[ -c /dev/mali0 && -r /usr/share/vulkan/icd.d/mali.json ]]
+# Do not replace another active session's return location.
+case "$(systemctl show butterflyos-easy-session.service -p ActiveState --value)" in
+  active|activating|deactivating|reloading) exit 1 ;;
+esac
+pending=/run/butterflyos-easy-return.pending
+return_state=/run/butterflyos-easy-return.state
+rm -f "$return_state"
+# Promote synchronously: systemd-run returns before its launch worker starts,
+# and ES removes the pending snapshot when the launch command returns.
+if [[ -f "$pending" && ! -L "$pending" ]]; then
+  mv "$pending" "$return_state"
+fi
+if systemd-run --quiet --collect --expand-environment=no \
+  --unit=butterflyos-easy-session --property=KillMode=mixed --property=TimeoutStopSec=20 \
+  --property=RuntimeDirectory=butterflyos-easy-session \
+  --property=ExecStopPost=/usr/lib/butterflyos-easy/restore \
+  -- /usr/lib/butterflyos-easy/launch "$emulator" "$rom"; then
+  exit 0
+else
+  status=$?
+  rm -f "$return_state"
+  exit "$status"
+fi
