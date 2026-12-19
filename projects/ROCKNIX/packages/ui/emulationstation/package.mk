@@ -77,10 +77,6 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/config/emulationstation/resources
     cp -a ${PKG_BUILD}/resources/* ${INSTALL}/usr/config/emulationstation/resources
-  if [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ]; then
-    install -m644 "${PKG_DIR}/sources/butterflyos-flip-startup.mp4" \
-      "${INSTALL}/usr/config/emulationstation/resources/butterflyos-flip-startup.mp4"
-  fi
 
   mkdir -p ${INSTALL}/usr/bin
     cp -a ${PKG_BUILD}/es_settings ${INSTALL}/usr/bin

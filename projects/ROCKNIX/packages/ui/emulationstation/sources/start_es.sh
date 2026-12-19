@@ -2,22 +2,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2024 ROCKNIX (https://github.com/ROCKNIX)
 
-# Play once per boot while the frontend performs its normal setup. Never
-# wait for the player or let it cover the frontend when setup is complete.
-startup_clip=/usr/config/emulationstation/resources/butterflyos-flip-startup.mp4
-startup_runtime=${XDG_RUNTIME_DIR:-/var/run/0-runtime-dir}
-startup_display=${WAYLAND_DISPLAY:-wayland-1}
-startup_pid=
-if [ -r "$startup_clip" ] && command -v mpv >/dev/null &&
-   [ -S "$startup_runtime/$startup_display" ] &&
-   mkdir /run/butterflyos-flip-startup-played 2>/dev/null; then
-  XDG_RUNTIME_DIR="$startup_runtime" WAYLAND_DISPLAY="$startup_display" \
-    mpv --really-quiet --no-config --vo=wlshm --fullscreen --osc=no \
-      --osd-level=0 --no-audio --input-default-bindings=no \
-      "$startup_clip" </dev/null >/dev/null 2>&1 &
-  startup_pid=$!
-fi
-
 # Rebuild ButterflyOS's combined OS-card/second-card index immediately before
 # every EmulationStation scan. This makes Update Gamelists discover files added
 # to either card through SSH, the web transfer tool, or a desktop computer.
@@ -127,7 +111,4 @@ if [ -d /storage/media/Video ] && [ ! -L /storage/media/Video ]; then
   find /storage/media/Video -depth -type d -empty -delete
 fi
 
-if [ -n "$startup_pid" ]; then
-  kill "$startup_pid" 2>/dev/null || true
-fi
 emulationstation --log-path /var/log --no-splash
