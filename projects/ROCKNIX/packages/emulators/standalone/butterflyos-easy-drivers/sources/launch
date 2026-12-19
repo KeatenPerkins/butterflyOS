@@ -96,7 +96,5 @@ systemctl stop essway sway
 cd "$runtime"
 "${executable[@]}" "$rom" </dev/null &
 pid=$!
-if [[ "$emulator" == easypsp ]]; then
-  touch "$session/easypsp-hotkeys"
-fi
+touch "$session/exit-hotkey"
 wait "$pid"
