@@ -5,7 +5,7 @@
 
 **ATTENTION**
 
-Your Miyoo Flip V2 comes with Miyoo's original operating system installed inside the
+Your Miyoo Flip V1/V2 comes with Miyoo's original operating system installed inside the
 console. A small startup program, called the **bootloader** (or **preloader**),
 tells it where to find the system when you turn it on.
 
