@@ -1,6 +1,12 @@
 # Current build and test status
 
-## Stable build 20261204
+## Stable build 20261225
+
+The maintainer passed hardware testing on the Development OTA, including the
+Wi-Fi reconnect and BTools startup changes. Stable uses the tested build.
+See the [v1.9.5 release notes](RELEASE_NOTES_v1.9.5.md).
+
+## Earlier stable build 20261204
 
 This patch repairs the packaged Bdex Web Viewer service. See the
 [v1.9.2 release notes](RELEASE_NOTES_v1.9.2.md).
