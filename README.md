@@ -3,7 +3,7 @@
 <p align="center"><img src="artwork/branding/icons/butterflyos-emblem-transparent-1024.png" width="192" alt="ButterflyOS butterfly emblem"></p>
 
 ButterflyOS is a fast, friendly, controller-first operating system for the
-Miyoo Flip V1/V2, with online updates and PortMaster support.
+Miyoo Flip V1/V2, with online updates and PortMaster support. The Miyoo Mini Flip is unsupported.
 
 Download the image and matching checksum from
 [the latest stable release](https://github.com/KeatenPerkins/butterflyOS/releases/latest).
@@ -94,7 +94,7 @@ generated event gifts and native island event enable/replay options for qualifie
 English games. Moves and held items are named using your matching ROM; see the
 [Blink guide](documentation/BUTTERFLY_LINK.md).
 
-### Media compatibility on Miyoo Flip V2
+### Media compatibility on Miyoo Flip V1/V2
 
 The RK3566 hardware decoder supports H.264, H.265/HEVC, and VP9. H.264 is the
 recommended format for the widest compatibility. AV1 is decoded in software on
@@ -110,7 +110,7 @@ Development currently targets only the Miyoo Flip V1/V2. Images do not include
 commercial games or proprietary console BIOS files. Users must supply content
 they are legally entitled to use.
 
-Release images are device-specific. Do not use the Miyoo Flip V1/V2 image on a Miyoo Mini, Miyoo Mini Plus, or another RK3566 handheld.
+Release images are device-specific. Do not use the Miyoo Flip V1/V2 image on a Miyoo Mini Flip, Miyoo Mini, Miyoo Mini Plus, or another RK3566 handheld.
 
 ButterflyOS is an independent community project. It is not affiliated with or
 endorsed by Miyoo, ROCKNIX, Nintendo, Sega, Sony, or any other platform owner.

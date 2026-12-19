@@ -11,7 +11,7 @@ emulators have their own menus and controls and are not automatically faster.
 
 ## Default emulators and alternatives
 
-This table covers common systems on the Miyoo Flip V2. Alternatives are
+This table covers common systems on the Miyoo Flip V1/V2. Alternatives are
 examples from its emulator menu, not a promise that every game works with them.
 Check the [compatibility matrix](BUTTERFLYOS_ALPHA_COMPATIBILITY_MATRIX.md)
 for recorded game tests.

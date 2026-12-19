@@ -69,5 +69,4 @@ passed the same checks. In particular, the older netplay/USB Blink
 plans do not describe the current save-transfer app.
 
 Inherited `PER_DEVICE_DOCUMENTATION` directories for other chipsets describe
-upstream ROCKNIX, not ButterflyOS support for those devices. Only the Miyoo
-Flip V2 image is the current ButterflyOS target.
+upstream ROCKNIX, not ButterflyOS support for those devices. The current Flip image supports **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported.

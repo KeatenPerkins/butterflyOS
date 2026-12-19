@@ -43,7 +43,7 @@ ButterflyOS aims to require no disassembly during normal installation or
 removal. Opening the Miyoo Flip and pressing its MASKROM button is a last-resort
 recovery method, not an onboarding step.
 
-This guide applies only to the **Miyoo Flip V2**. Use the current device-specific
+This guide covers **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported. Use the current device-specific
 image and its matching checksum from the
 [latest stable release](https://github.com/KeatenPerkins/butterflyOS/releases/latest); see
 [current build status](CURRENT_BUILD_STATUS.md).

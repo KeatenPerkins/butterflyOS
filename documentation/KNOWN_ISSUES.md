@@ -75,7 +75,7 @@ fixes then repeated the full workflow without live intervention. The Alpha 2
 candidate excludes proprietary DraStic. The restored ROCKNIX Mali stack carries
 its EULA and uses the upstream no-blob-modification mapping fix. Distribution
 checks for the October 2 artifact and refreshed package inventory are recorded
-in [the public-release audit](PUBLIC_RELEASE_AUDIT.md). The stable designation covers the documented Flip V2 scope; compatibility
+in [the public-release audit](PUBLIC_RELEASE_AUDIT.md). The stable designation covers the documented Miyoo Flip V1/V2 scope; compatibility
 still depends on the game and peripheral.
 
 ## Installation and recovery

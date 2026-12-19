@@ -4,7 +4,7 @@ ButterflyOS is an open-source, ROCKNIX-based operating system built to make a
 handheld feel like a dedicated game console: approachable, controller-friendly,
 and dependable without requiring Linux or RetroArch knowledge.
 
-The current released and hardware-tested target is the **Miyoo Flip V2**.
+The Flip release supports **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported.
 Support for additional Miyoo hardware is a future possibility, dependent on
 access to devices, technical information and physical testing. Shared branding
 or a similar chipset alone does not establish compatibility.

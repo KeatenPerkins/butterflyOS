@@ -1,4 +1,4 @@
-# Build a Miyoo Flip V2 Development OTA
+# Build a Miyoo Flip V1/V2 Development OTA
 
 Use these steps from the ButterflyOS Flip checkout. The commands below match the
 local AArch64 build that produced the tested `20261219` image and the
@@ -51,7 +51,7 @@ created with the container path `/home/keaten/Documents/butterflyOS`. Keep that
 container path when reusing this cache. The failed attempts stopped while
 sourcing RK3566 options when the host checkout path was also used inside the
 container. The successful build explicitly mounted the checkout at the original
-container path. Use the Flip V2 **AArch64** target shown above.
+container path. Use the **AArch64** target shown above for both Flip revisions. The target name retains the V2 suffix.
 
 A successful run produces both files in `target/`.
 
@@ -152,7 +152,7 @@ flip_ota="ButterflyOS-Miyoo-Flip-V2-$flip_version.tar"
 git push origin HEAD:refs/heads/development
 gh release create "$flip_tag" --draft --prerelease --target "$(git rev-parse HEAD)" \
   --title "ButterflyOS Flip Development · $flip_version" \
-  --notes "Miyoo Flip V2 development OTA for hardware testing."
+  --notes "Miyoo Flip V1/V2 development OTA for hardware testing."
 gh release upload "$flip_tag" \
   "$flip_release/$flip_ota" "$flip_release/$flip_ota.sha256" \
   "$flip_release/butterflyos-update.json"

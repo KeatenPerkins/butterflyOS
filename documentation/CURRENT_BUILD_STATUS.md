@@ -1,6 +1,8 @@
 # Current build and test status
 
 ## Stable build 20261225
+Current releases support **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported.
+The entries below record the scope and test hardware of each older build.
 
 The maintainer passed hardware testing on the Development OTA, including the
 Wi-Fi reconnect and BTools startup changes. Stable uses the tested build.

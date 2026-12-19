@@ -1,6 +1,6 @@
 # ButterflyOS features
 
-ButterflyOS is a hardware-tested Miyoo Flip V2 release focused on a clean,
+ButterflyOS is a release for Miyoo Flip V1/V2 focused on a clean,
 controller-first experience.
 
 This lists development capabilities, not a guarantee for every game or

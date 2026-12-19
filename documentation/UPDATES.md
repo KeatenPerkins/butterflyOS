@@ -138,7 +138,7 @@ update feature; install/restore remains a separate explicit process.
   skips prereleases. On builds with channel selection, Development checks
   published prereleases tagged `development-<build>`. An OTA archive and its
   matching manifest are required.
-- Updates target Miyoo Flip V2, aarch64, and identify themselves as ButterflyOS.
+- Updates support Miyoo Flip V1/V2 (AArch64). The updater uses the shared device ID `Miyoo_Flip_V2`. The Miyoo Mini Flip is unsupported.
 - Build versions use `YYYYMMDD`; same-date updates and downgrades are refused.
   Publish update builds on distinct dates.
 - The archive contains only an identity file, SYSTEM/KERNEL, and their checksums.

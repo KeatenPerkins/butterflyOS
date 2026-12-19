@@ -3,7 +3,7 @@
 Reviewed **November 6, 2026**. Prepared release candidate: build **20261106**, tested on local test devices; publication pending.
 This page describes direction, not release dates or commitments. Future work
 requires implementation and testing before it becomes a supported feature.
-The currently released and hardware-tested target is **Miyoo Flip V2**.
+The Flip release supports **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported.
 
 ## Released
 

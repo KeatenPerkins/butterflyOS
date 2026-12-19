@@ -2,7 +2,7 @@
 
 **ATTENTION**
 
-Your Miyoo Flip V2 comes with Miyoo's original operating system installed inside the
+Your Miyoo Flip comes with Miyoo's original operating system installed inside the
 console. A small startup program, called the **bootloader** (or **preloader**),
 tells it where to find the system when you turn it on.
 
@@ -36,7 +36,7 @@ preloader. We strongly recommend using **Tools → Restore Stock Miyoo Boot**
 before switching away from ButterflyOS, then following the new operating
 system's installation instructions.
 
-ButterflyOS supports the **Miyoo Flip V2 only**. Back up saves and other
+ButterflyOS supports **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported. Back up saves and other
 important files before installation or reflashing.
 
 Read [current build status](CURRENT_BUILD_STATUS.md) before testing. Download
@@ -45,9 +45,9 @@ the image and matching checksum from the
 
 ## What you need
 
-- A Miyoo Flip V2
+- A Miyoo Flip V1 or V2
 - A reliable microSD card and card reader
-- The Miyoo Flip V2 ButterflyOS `.img.gz` release file
+- The Miyoo Flip V1/V2 ButterflyOS `.img.gz` release file
 - Its matching `.sha256` file
 - A computer capable of writing disk images
 
@@ -91,7 +91,7 @@ after booting the Flip, or mount the data partition on a Linux computer.
 ButterflyOS uses a reversible SD-boot setup while leaving the stock Miyoo OS
 installed internally.
 
-This is for a stock Flip V2 that has not already had ButterflyOS SD boot enabled.
+This is for a stock Flip V1 or V2 that has not already had ButterflyOS SD boot enabled.
 Keep the device adequately charged; use the front charging port for external
 power. The rear USB port is not the charging port.
 

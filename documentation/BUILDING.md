@@ -1,6 +1,6 @@
 # Building ButterflyOS from source
 
-These instructions build the Miyoo Flip V2 image from a clean ButterflyOS
+These instructions build the shared Miyoo Flip V1/V2 image from a clean ButterflyOS
 checkout. The build uses Podman and the ROCKNIX build container. The stable build used the container digest
 recorded below; the Makefile default `latest` tag can change.
 

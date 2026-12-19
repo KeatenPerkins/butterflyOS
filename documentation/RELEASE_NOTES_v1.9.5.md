@@ -1,4 +1,7 @@
-# ButterflyOS v1.9.5 for Miyoo Flip
+# ButterflyOS v1.9.5 for Miyoo Flip V1/V2
+
+The Miyoo Mini Flip is unsupported. Both supported revisions use the same image,
+whose filename retains the V2 suffix.
 
 Stable build `20261225` uses the image and OTA payload tested on the
 Development channel. The firmware source is commit `30db09ef51`.
