@@ -469,6 +469,14 @@ set +e
         if [[ "${line}" =~ ${PRESS} ]]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_C_EVENT}: Pressed"
           HOTKEY_C_PRESSED=true
+          if [ "${FLIP_BRIGHTNESS_HOTKEY}" = true ] &&
+             [ "${FN_A_PRESSED}" = true ] &&
+             [[ "${line}" == *'(BTN_START), value 1'* ]] &&
+             [ -f /run/butterflyos-easy-session/exit-hotkey ] &&
+             systemctl is-active --quiet butterflyos-easy-session.service; then
+            systemctl --no-block stop butterflyos-easy-session.service
+            continue
+          fi
           # Example: if A and B are also pressed => kill something
           if [ "${HOTKEY_A_PRESSED}" = true ] && [ "${HOTKEY_B_PRESSED}" = true ] && ! brightness_hotkey_active; then
             execute_kill

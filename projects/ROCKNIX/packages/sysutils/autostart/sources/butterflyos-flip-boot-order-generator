@@ -14,7 +14,10 @@ After=essway.service rocknix-autostart.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# The frontend is already starting and the boot console has been cleared.
 Environment=HOME=/storage
+Environment=BUTTERFLYOS_BOOT_STATUS_TO_JOURNAL=1
+StandardOutput=journal
 ExecStart=/usr/lib/autostart/common/080-network
 ExecStart=/usr/lib/autostart/common/099-networkservices
 UNIT

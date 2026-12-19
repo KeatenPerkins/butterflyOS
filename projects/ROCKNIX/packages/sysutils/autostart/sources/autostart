@@ -10,7 +10,43 @@ log() {
   echo "$(date): Autostart: $*" >>${BOOTLOG} 2>&1
 }
 
-performance 2>/dev/null
+# Development boot profiling for the Miyoo Flip. Use monotonic uptime so
+# Wi-Fi time synchronization cannot skew elapsed measurements.
+TIMING_LOG=
+if [ -r /proc/device-tree/model ] &&
+   [ "$(tr -d '\000' </proc/device-tree/model)" = "Miyoo Flip" ]; then
+  TIMING_LOG=/var/log/butterflyos-autostart-timing.log
+  printf 'elapsed_ms status step\n' >"$TIMING_LOG"
+fi
+
+# Defer network bring-up during boot to avoid stalling the UI on devices
+# where Wi-Fi association is slow. The common-script loop below skips
+# 080-network and 099-networkservices when this is set.
+BUTTERFLYOS_DEFER_NETWORK=1
+
+uptime_centiseconds() {
+  local uptime unused
+  read -r uptime unused </proc/uptime
+  local whole=${uptime%.*} fraction=${uptime#*.}
+  boot_cs=$((10#$whole * 100 + 10#$fraction))
+}
+
+timed_run() {
+  if [ -z "$TIMING_LOG" ]; then
+    "$@"
+    return
+  fi
+  local start status boot_cs
+  uptime_centiseconds
+  start=$boot_cs
+  "$@"
+  status=$?
+  uptime_centiseconds
+  printf '%d %d %s\n' "$(((boot_cs - start) * 10))" "$status" "$*" >>"$TIMING_LOG"
+  return "$status"
+}
+
+timed_run performance 2>/dev/null
 
 ### Load platform specific quirks
 if [ -d "/usr/lib/autostart/quirks/platforms/${HW_DEVICE}" ]
@@ -22,7 +58,7 @@ then
     log "Run ${script}"
     if [ -f "${script}" ]
     then
-      "${script}" 2>&1 >>${BOOTLOG}
+      timed_run "${script}" 2>&1 >>${BOOTLOG}
     fi
   done
 fi
@@ -37,14 +73,14 @@ then
     log "Run ${script}"
     if [ -f "${script}" ]
     then
-      "${script}" 2>&1 >>${BOOTLOG}
+      timed_run "${script}" 2>&1 >>${BOOTLOG}
     fi
   done
 fi
 
 ### Start the automount service
 tocon "Starting storage services..."
-systemctl start rocknix-automount
+timed_run systemctl start rocknix-automount
 
 ### Run common start scripts
 for script in /usr/lib/autostart/common/*
@@ -55,7 +91,7 @@ do
     esac
   fi
   log "Run ${script}"
-  ${script} 2>&1 >>${BOOTLOG}
+  timed_run ${script} 2>&1 >>${BOOTLOG}
 done
 wait
 
@@ -67,7 +103,7 @@ then
     log "Run ${script}"
     if [ -f "${script}" ]
     then
-      "${script}" 2>&1 >>${BOOTLOG}
+      timed_run "${script}" 2>&1 >>${BOOTLOG}
     fi
   done
 fi
@@ -78,7 +114,7 @@ then
   for script in /storage/.config/autostart/*
   do
     log "Run ${script}"
-   ${script} 2>&1 >>${BOOTLOG}
+   timed_run ${script} 2>&1 >>${BOOTLOG}
   done
 fi
 wait
@@ -97,11 +133,16 @@ rm /var/lock/start.games 2>&1 >>${BOOTLOG}
 case " ${UI_SERVICE} " in
   *" emustation.service "*) touch /var/lock/start.games 2>&1 >>${BOOTLOG} ;;
 esac
+# Storage and module setup are complete. Normalize the known auto-generated
+# built-in mapping before EmulationStation or a tool reads it.
+if [ -x /usr/bin/butterflyos-flip-controller-profile ]; then
+  /usr/bin/butterflyos-flip-controller-profile >>"${BOOTLOG}" 2>&1
+fi
 log "Starting ${UI_SERVICE}..."
-systemctl start ${UI_SERVICE} 2>&1 >>${BOOTLOG} &
+timed_run systemctl start ${UI_SERVICE} 2>&1 >>${BOOTLOG} &
 
 DEVICE_CPU_GOVERNOR=$(get_setting system.cpugovernor)
-${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}
+timed_run ${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}
 log "Autostart complete..."
 
 clear >/dev/console

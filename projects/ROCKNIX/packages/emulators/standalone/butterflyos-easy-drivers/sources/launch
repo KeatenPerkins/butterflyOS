@@ -1,0 +1,100 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Single-screen EasyCast/EasyPSP session for the Miyoo Flip.
+# Direct DRM scanout: stops the Wayland compositor during play, restores on exit.
+set -euo pipefail
+
+emulator="$1"
+rom="$2"
+runtime="/usr/lib/butterflyos-easy/$emulator"
+state="/storage/.config/butterflyos/$emulator"
+session=/run/butterflyos-easy-session
+export HOME="$state/home" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+exec >"$state/session.log" 2>&1
+export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/mali.json
+export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+export LD_LIBRARY_PATH="$runtime/lib"
+
+case "$emulator" in
+  easycast)
+    config="$XDG_CONFIG_HOME/flycast/emu.cfg"
+    mkdir -p "${config%/*}" "$XDG_DATA_HOME/flycast"
+    if [[ ! -f "$config" ]]; then
+      sed -e 's|/data/roms/dreamcast|/storage/roms/dreamcast|g' \
+          -e 's|@@USERDATA@@/bios;/data/bios/dc|/storage/roms/bios/dc;/storage/roms/bios|g' \
+          "$runtime/defaults/emu.cfg" >"$config"
+    fi
+    # Direct DRM presenter bypasses the compositor for lower latency.
+    # On single screen, present to the top (only) display.
+    export SDL_VIDEODRIVER=kmsdrm EASYCAST_DRM_PRESENT=1 EASYCAST_ASYNC_PRESENT=1
+    export EASYCAST_FACTORY_PAD="$runtime/defaults/SDL_retrogame_joypad.cfg"
+    executable=("$runtime/flycast")
+    ;;
+  easypsp)
+    settings="$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM"
+    mkdir -p "$settings"
+    [[ -f "$settings/ppsspp.ini" ]] || printf '[General]\nCurrentDirectory = /storage/roms/psp\n[Graphics]\nGraphicsBackend = 3 (VULKAN)\n' >"$settings/ppsspp.ini"
+    # EasyPSP calls DSI-1 the bottom panel. It is the Flip's only panel.
+    # Preserve existing settings while overriding the two RG DS defaults.
+    ini="$settings/ppsspp.ini"
+    temporary="$(mktemp "$settings/.ppsspp.ini.XXXXXX")"
+    if awk '
+      function panel_settings() {
+        print "EasypspScreen = 1"
+        print "EasypspDuoEnabled = False"
+      }
+      /^[[:space:]]*\[Graphics\][[:space:]]*$/ {
+        print
+        if (!graphics) panel_settings()
+        graphics = 1
+        section = 1
+        next
+      }
+      /^[[:space:]]*\[/ { section = 0 }
+      section && /^[[:space:]]*(EasypspScreen|EasypspDuoEnabled)[[:space:]]*=/ { next }
+      { print }
+      END {
+        if (!graphics) {
+          print "[Graphics]"
+          panel_settings()
+        }
+      }
+    ' "$ini" >"$temporary"; then
+      mv -f -- "$temporary" "$ini"
+    else
+      rm -f -- "$temporary"
+      exit 1
+    fi
+    unset SDL_VIDEODRIVER
+    export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=alsa EASYPSP_DRM=1
+    # SDL translates the Flip's physical M button to Guide. EasyPSP maps
+    # Guide to the pause key. Keep this database separate from other apps.
+    export SDL_GAMECONTROLLERCONFIG_FILE="$runtime/flip-gamecontrollerdb.txt"
+    export EASYPSP_FACTORY_CONTROLS="$runtime/flip-controls.ini"
+    if [[ ! -f "$settings/controls.ini" ]] ||
+       cmp -s "$settings/controls.ini" "$runtime/factory-controls-rg-ds.ini"; then
+      cp "$EASYPSP_FACTORY_CONTROLS" "$settings/controls.ini"
+    fi
+    executable=("$runtime/PPSSPPSDL" --fullscreen)
+    ;;
+  *)
+    exit 2
+    ;;
+esac
+
+# Save display settings for restore
+for file in /sys/class/backlight/*/{bl_power,brightness} /sys/class/devfreq/*gpu/{governor,max_freq}; do
+  [[ -r "$file" ]] || continue
+  printf '%s\t%s\n' "$file" "$(<"$file")"
+done >"$session/settings"
+touch "$session/restore"
+
+trap 'if [[ -n "${pid:-}" ]]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi; exit 0' TERM INT HUP
+systemctl stop essway sway
+
+cd "$runtime"
+"${executable[@]}" "$rom" </dev/null &
+pid=$!
+touch "$session/exit-hotkey"
+wait "$pid"

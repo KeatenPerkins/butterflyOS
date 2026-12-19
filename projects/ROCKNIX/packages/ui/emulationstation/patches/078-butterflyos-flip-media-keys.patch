@@ -1,0 +1,36 @@
+--- a/es-core/src/InputManager.cpp
++++ b/es-core/src/InputManager.cpp
+@@ -520,8 +520,33 @@
+ } SDL_JoyBatteryEventX;
+ #endif
+ 
++namespace
++{
++bool isFlipVolumeKey(const SDL_Event& event)
++{
++	if (event.type != SDL_KEYDOWN && event.type != SDL_KEYUP)
++		return false;
++
++	const auto key = event.key.keysym.scancode;
++	if (key != SDL_SCANCODE_VOLUMEUP && key != SDL_SCANCODE_VOLUMEDOWN)
++		return false;
++
++	static const bool flip = [] {
++		std::ifstream identity("/usr/share/butterflyos/update-device");
++		std::string device;
++		return std::getline(identity, device) && device == "Miyoo_Flip_V2";
++	}();
++	return flip;
++}
++}
++
+ bool InputManager::parseEvent(const SDL_Event& ev, Window* window)
+ {
++	// The input service owns the rocker and the M + Volume brightness chord.
++	// Do not pass the duplicate SDL keyboard event to device configuration.
++	if (isFlipVolumeKey(ev))
++		return false;
++
+ 	bool causedEvent = false;
+ 
+ 	switch (ev.type)

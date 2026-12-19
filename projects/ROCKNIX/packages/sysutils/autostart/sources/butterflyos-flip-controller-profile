@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Repair the known SDL-generated profile for the Flip's built-in pad."""
+import copy
+import os
+import re
+from pathlib import Path
+import stat
+import tempfile
+import xml.etree.ElementTree as ET
+
+DEVICE_NAME = "retrogame_joypad"
+DEVICE_GUID = "19009b4d4b4800000111000000010000"
+
+# Match the complete generated profile so a customized binding is preserved.
+SDL_BUTTONS = {
+    "a": 1, "b": 0, "x": 3, "y": 2, "select": 8, "start": 9, "hotkey": 8,
+    "pageup": 4, "pagedown": 5, "l2": 6, "r2": 7, "l3": 11, "r3": 12,
+    "up": 13, "down": 14, "left": 15, "right": 16,
+}
+SDL_AXES = {"joystick1left": 0, "joystick1up": 1, "joystick2left": 2, "joystick2up": 3}
+SDL_PROFILE = {
+    name: ("button", str(button), "1") for name, button in SDL_BUTTONS.items()
+}
+SDL_PROFILE.update({name: ("axis", str(axis), "-1") for name, axis in SDL_AXES.items()})
+
+
+def builtin_profiles(root):
+    return [
+        node for node in root.findall("inputConfig")
+        if node.get("type") == "joystick"
+        and node.get("deviceName") == DEVICE_NAME
+        and node.get("deviceGUID") == DEVICE_GUID
+    ]
+
+
+def is_generated_profile(node):
+    inputs = list(node)
+    return len(inputs) == len(SDL_PROFILE) and all(
+        child.tag == "input" and set(child.attrib) == {"name", "type", "id", "value"}
+        for child in inputs
+    ) and {
+        child.get("name"): (child.get("type"), child.get("id"), child.get("value"))
+        for child in inputs
+    } == SDL_PROFILE
+
+
+def repair(saved, defaults):
+    if not saved.is_file():
+        return False
+    data = saved.read_bytes()
+    # EmulationStation accepts an empty legacy marker before inputList.
+    # Python-based tools require a single root.
+    data = re.sub(rb"\A(\s*(?:<\?xml[^?]*\?>\s*)?)<ijpu\s*/>\s*(?=<inputList(?:\s|>))",
+                  rb"\1", data, count=1)
+    root = ET.fromstring(data, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    if root.tag != "inputList":
+        return False
+    tree = ET.ElementTree(root)
+    profiles = builtin_profiles(root)
+    if len(profiles) != 1 or not is_generated_profile(profiles[0]):
+        return False
+    canonical = builtin_profiles(ET.parse(defaults).getroot())
+    if len(canonical) != 1:
+        return False
+
+    original = profiles[0]
+    replacement = copy.deepcopy(canonical[0])
+    replacement.tail = original.tail
+    index = list(root).index(original)
+    root.remove(original)
+    root.insert(index, replacement)
+
+    # Write beside the resolved target, including when the config is a symlink.
+    target = saved.resolve(strict=True)
+    mode = stat.S_IMODE(target.stat().st_mode)
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".es_input.", delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            os.fchmod(output.fileno(), mode)
+            tree.write(output, encoding="utf-8", xml_declaration=True)
+            output.flush()
+            os.fsync(output.fileno())
+            output.close()
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return True
+
+
+if __name__ == "__main__":
+    try:
+        if repair(Path("/storage/.config/emulationstation/es_input.cfg"),
+                  Path("/usr/config/emulationstation/es_input.cfg")):
+            print("Restored the Flip's built-in controller defaults.")
+    except (OSError, ET.ParseError) as error:
+        print(f"Could not check the Flip controller profile: {error}")

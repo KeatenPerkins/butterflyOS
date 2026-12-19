@@ -15,8 +15,7 @@ remove_legacy_launcher 'Bdex.sh' 137342657317cd5d25e4649875750204691a903a2b99551
 remove_legacy_launcher 'Bslap.sh' 89dca86586a5e9143088acca603ca5ec6819e9630f1dd9bee1eaa41eb304898a
 mkdir -p /storage/.config/butterflyos/apps/locks
 
-# Reconcile tool launchers in the background. This verifies installed tool
-# files and can take several seconds; it is maintenance, not a prerequisite for
-# showing the home screen.
+# The stock module sync removes downloaded launchers. Restore them before
+# EmulationStation scans the Tools directory.
 mkdir -p /storage/.cache/log
-/usr/bin/btools sync >/storage/.cache/log/btools-sync.log 2>&1 </dev/null &
+/usr/bin/btools sync >/storage/.cache/log/btools-sync.log 2>&1 </dev/null

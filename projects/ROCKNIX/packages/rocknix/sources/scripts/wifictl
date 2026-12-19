@@ -39,8 +39,8 @@ case "${1}" in
     # power cycle can create a new phy after rfkill has already returned.
     [ -n "${NMCLI}" ] || exit 1
     "${NMCLI}" radio wifi on || exit 1
-    rfkill unblock wifi || exit 1
     for attempt in $(seq 1 10); do
+      rfkill unblock wifi || exit 1
       "${NMCLI}" radio wifi on || exit 1
       if "${NMCLI}" -t -f DEVICE,STATE device status | grep -Eq "^wlan[^:]*:(disconnected|connecting.*|connected.*)$"; then
         exit 0

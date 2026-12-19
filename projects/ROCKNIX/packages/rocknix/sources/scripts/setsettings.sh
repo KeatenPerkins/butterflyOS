@@ -818,6 +818,10 @@ function set_rgascale() {
 function set_shader() {
     local SHADER="$(game_setting shaderset)"
     case ${SHADER} in
+        "")
+            # Leave RetroArch's own shader presets in effect.
+            return 0
+        ;;
         0|false|none)
             add_setting "none" "video_shader_enable" "false"
         ;;

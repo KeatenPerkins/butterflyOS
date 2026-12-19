@@ -912,7 +912,8 @@ def _record_from_columns(where: str, box: Optional[int], slot: int, species: int
                          nickname: str, columns: list[str]) -> dict:
     """Parse optional, forward-compatible key=value fields from the helper."""
     extra = {}
-    for field in columns[6:]:
+    shiny_column = 5 if box is None else 6
+    for field in columns[shiny_column + 1:]:
         key, separator, value = field.partition("=")
         if separator:
             extra[key] = value
@@ -936,9 +937,9 @@ def _record_from_columns(where: str, box: Optional[int], slot: int, species: int
         # misleading "Lv. 0"; Gen III will gain a derived level later.
         level = None
     record = {"where": where, "slot": slot, "species": species,
-              "name": nickname, "shiny": len(columns) > 5 and columns[5].lower() == "yes",
+              "name": nickname, "shiny": len(columns) > shiny_column and columns[shiny_column].lower() == "yes",
               "moves": moves, "held": held, "level": level,
-              "nature": extra.get("nature", ""), "egg": extra.get("egg") == "yes"}
+              "nature": extra.get("nature", ""), "ability_slot": extra.get("ability_slot"), "egg": extra.get("egg") == "yes"}
     if box is not None:
         record["box"] = box
     return record
@@ -1338,14 +1339,15 @@ def rom_cache_digest(generation: int, path: str) -> str:
     return hashlib.sha256(module.read_gen3_rom(path)).hexdigest()
 
 
-def ensure_sprite_cache(frontend: SDLFrontEnd, generation: int, save_path: str) -> Optional[str]:
+def ensure_sprite_cache(frontend: SDLFrontEnd, generation: int, save_path: str, *, migration=False) -> Optional[str]:
     cache, _title = _cache_for_generation(generation, save_path)
     # All generations cache labels from the matching user ROM. Upgrade old
     # art-only caches once so the inspector does not fall back to move IDs.
     if cache:
         names = _load_rom_names(cache)
         if (names and (generation != 1 or names.get("internal_to_national"))
-                and (generation != 3 or names.get("items"))):
+                and (generation != 3 or names.get("items"))
+                and (not migration or names.get("abilities"))):
             return cache
     candidates = _rom_candidates(generation, save_path)
     if not candidates:
@@ -1439,8 +1441,8 @@ def _load_rom_names(cache: Optional[str]) -> dict:
             data = json.load(handle)
         if data.get("format") not in ("butterflyos-gb-rom-names", "butterflyos-gen3-rom-names"):
             return {}
-        return {"moves": data.get("moves", {}), "items": data.get("items", {}),
-                "internal_to_national": data.get("internal_to_national", {})}
+        return {key: data.get(key, {}) for key in ("moves", "items", "internal_to_national",
+                                                   "gender_ratios", "abilities", "ability_names")}
     except (OSError, ValueError):
         return {}
 
@@ -1646,17 +1648,18 @@ def prepare_swap(generation: int, left: tuple[str, dict],
 
 def choose_copy_destination(frontend: SDLFrontEnd, generation: int,
                             save: tuple[str, str, str, list[dict]]) -> Optional[tuple[int, int]]:
-    """Choose an append-only PC destination; never offer occupied slots."""
+    """Choose a free Gen III slot or append to a packed Gen I/II box."""
     _path, _trainer, _save_type, records = save
     limits = {1: (12, 20), 2: (14, 20), 3: (14, 30)}
     box_count, box_size = limits[generation]
-    occupied = {box: 0 for box in range(box_count)}
+    occupied = [set() for _ in range(box_count)]
     for record in records:
-        box = record.get("box")
-        if box in occupied:
-            occupied[box] += 1
-    choices = [("BOX %d" % (box + 1), "%d free slots" % (box_size - count))
-               for box, count in occupied.items() if count < box_size]
+        box, slot = record.get("box"), record.get("slot")
+        if isinstance(box, int) and 0 <= box < box_count and isinstance(slot, int) and 0 <= slot < box_size:
+            occupied[box].add(slot)
+    candidates = [(box, slots) for box, slots in enumerate(occupied) if len(slots) < box_size]
+    choices = [("BOX %d" % (box + 1), "%d free slots" % (box_size - len(slots)))
+               for box, slots in candidates]
     if not choices:
         notice(frontend, "NO FREE PC SLOT",
                "Every PC box in this save is full. Move or release a Pokémon in-game, then try again.")
@@ -1666,8 +1669,10 @@ def choose_copy_destination(frontend: SDLFrontEnd, generation: int,
                          choices)
     if choice is None:
         return None
-    box = int(choices[choice][0][4:]) - 1
-    return box, occupied[box]
+    box, slots = candidates[choice]
+    if generation == 3:
+        return box, next(slot for slot in range(box_size) if slot not in slots)
+    return box, len(slots)
 
 
 def prepare_copy(generation: int, source: tuple[str, dict], destination: tuple[str, int, int]) -> tuple[Optional[str], str]:
@@ -1717,7 +1722,7 @@ def prepare_gen1_to_gen2(source: tuple[str, dict], national_species: int,
 
 
 def prepare_gen2_to_gen3(source: tuple[str, dict], national_species: int,
-                         destination: tuple[str, int, int]) -> tuple[Optional[str], str]:
+                         destination: tuple[str, int, int], choices: tuple[str, ...] | list[str] = ()) -> tuple[Optional[str], str]:
     """Create a safe one-way Gen II -> Gen III migration output."""
     source_path, source_record = source
     destination_path, destination_box, destination_slot = destination
@@ -1731,6 +1736,7 @@ def prepare_gen2_to_gen3(source: tuple[str, dict], national_species: int,
         "--destination", destination_path, "--destination-box", str(destination_box),
         "--destination-slot", str(destination_slot), "--output-destination", output,
     ]
+    command.extend(choices)
     success, message = prepare_checked_transfer(session, command, {"source": source_path, "destination": destination_path})
     if not success:
         shutil.rmtree(session, ignore_errors=True)
@@ -2215,6 +2221,48 @@ def time_capsule_workflow(frontend: SDLFrontEnd) -> None:
         notice(frontend, "TRANSFER CANCELLED", "Original saves are unchanged.")
 
 
+MIGRATION_NATURES = ("Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax "
+                     "Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash "
+                     "Calm Gentle Sassy Careful Quirky").split()
+
+
+def choose_migration_traits(frontend, species, source_cache, destination_cache):
+    key = str(species)
+    source = _load_rom_names(source_cache)
+    target = _load_rom_names(destination_cache)
+    slots = target["abilities"].get(key, [])
+    names = target["ability_names"]
+    source_ratio = source["gender_ratios"].get(key)
+    target_ratio = target["gender_ratios"].get(key)
+    if (not slots or not slots[0] or any(value and not names.get(str(value)) for value in slots)
+            or not all(isinstance(ratio, int) and 0 <= ratio <= 255 for ratio in (source_ratio, target_ratio))):
+        notice(frontend, "ROM DATA NEEDED", "Blink could not verify the Ability and gender data for this ROM revision.")
+        return None
+    stats = ("Attack", "Defense", "Speed", "Sp. Attack", "Sp. Defense")
+    nature_choices = [("Automatic", "Keep the conversion's generated nature")]
+    for i, name in enumerate(MIGRATION_NATURES):
+        up, down = divmod(i, 5)
+        nature_choices.append((name, "Neutral" if up == down else "+%s / -%s" % (stats[up], stats[down])))
+    nature = choose_list(frontend, "CHOOSE NATURE", "A selects a nature. B cancels the copy.", nature_choices)
+    if nature is None:
+        return None
+    ability_choices = [names[str(slots[0])].title()]
+    if len(slots) > 1 and slots[1] and slots[1] != slots[0]:
+        ability_choices.append(names[str(slots[1])].title())
+    ability = 0
+    if len(ability_choices) > 1:
+        ability = choose_list(frontend, "CHOOSE ABILITY", "Only abilities present in the destination ROM are listed.",
+                              [(name, "Gen 3 Ability %d" % (index + 1)) for index, name in enumerate(ability_choices)])
+        if ability is None:
+            return None
+    args = ["--source-gender-ratio", str(source_ratio), "--destination-gender-ratio", str(target_ratio)]
+    if len(ability_choices) > 1:
+        args += ["--ability-slot", str(ability)]
+    if nature:
+        args += ["--nature", str(nature - 1)]
+    return args, nature_choices[nature][0], ability, ability_choices[ability]
+
+
 def gen2_to_gen3_workflow(frontend: SDLFrontEnd) -> None:
     """One-way, copy-only migration from a Gen II PC box into Gen III."""
     source_save = choose_save(frontend, 2, "GEN 2 SOURCE SAVE")
@@ -2235,26 +2283,38 @@ def gen2_to_gen3_workflow(frontend: SDLFrontEnd) -> None:
     destination_save = choose_save(frontend, 3, "GEN 3 DESTINATION SAVE")
     if not destination_save:
         return
-    destination_cache = ensure_sprite_cache(frontend, 3, destination_save[0])
+    destination_cache = ensure_sprite_cache(frontend, 3, destination_save[0], migration=True)
     if not destination_cache:
         return
     destination = choose_copy_destination(frontend, 3, destination_save)
     if not destination:
         return
     destination_box, destination_slot = destination
-    placeholder = {"name": "Empty PC slot", "box": destination_box, "slot": destination_slot}
+    traits = choose_migration_traits(frontend, national_species, source_cache, destination_cache)
+    if traits is None:
+        return
+    choices, nature, ability_slot, ability_name = traits
+    placeholder = {"name": "%s / %s" % (nature, ability_name), "box": destination_box, "slot": destination_slot}
     notice(frontend, "GEN 2 TO GEN 3 COPY",
            "One-way copy only. The Gen 2 source remains unchanged. Matching held items become their Gen 3 equivalents; items without a verified equivalent are cleared on the copy.")
     if not confirm_transfer(frontend, "MIGRATION PREVIEW", (source_save[0], source_record),
                             (destination_save[0], placeholder), action="copy"):
         return
     session, output = prepare_gen2_to_gen3((source_save[0], source_record), national_species,
-                                           (destination_save[0], destination_box, destination_slot))
+                                           (destination_save[0], destination_box, destination_slot), choices)
     if not session:
         notice(frontend, "MIGRATION NOT PREPARED", output)
         return
     working = session_output(session)
-    if not working or not offer_trade_evolution(frontend, session, working, source_record, 2,
+    converted = next((mon for mon in _save_records(working)[1]
+                      if mon.get("box") == destination_box and mon.get("slot") == destination_slot), None) if working else None
+    if (not converted or (nature != "Automatic" and converted["nature"] != nature)
+            or converted["ability_slot"] != str(ability_slot) or converted["shiny"] != source_record["shiny"]):
+        shutil.rmtree(session, ignore_errors=True)
+        notice(frontend, "COPY VERIFICATION FAILED", "The converted traits could not be verified. No save was changed.")
+        return
+    placeholder["name"] = "%s / %s" % (converted["nature"], ability_name)
+    if not offer_trade_evolution(frontend, session, working, source_record, 2,
                                                 source_cache, 3, destination_cache,
                                                 destination_box, destination_slot):
         shutil.rmtree(session, ignore_errors=True)

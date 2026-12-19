@@ -16,13 +16,46 @@ if ! readiness; then
     exit 0
 fi
 
-case "$(nmcli -w 3 -g GENERAL.STATE device show wlan0 2>/dev/null)" in
-    '100 (connected)')
-        rm -f "$state"
+connection_health() {
+    case "$(nmcli -w 3 -g GENERAL.STATE device show wlan0 2>/dev/null)" in
+        '100 (connected)') ;;
+        '30 (disconnected)'|'120 (failed)') echo disconnected; return ;;
+        *) echo unknown; return ;;
+    esac
+
+    # A missing default route is valid on a local-only or IPv6-only network.
+    gateway=$(ip -4 route show default dev wlan0 2>/dev/null |
+        awk '$1 == "default" && $2 == "via" { print $3; exit }')
+    if [ -z "$gateway" ]; then
+        echo unknown
+        return
+    fi
+    if ping -I wlan0 -c 1 -W 1 "$gateway" >/dev/null 2>&1; then
+        echo healthy
+        return
+    fi
+    # BusyBox ip on the Flip has no neighbor subcommand. The kernel's ARP
+    # table identifies an unresolved IPv4 gateway without relying on ICMP.
+    arp_flags=$(awk -v address="$gateway" '$1 == address && $6 == "wlan0" {
+        print $3
+        exit
+    }' /proc/net/arp 2>/dev/null)
+    case "$arp_flags" in
+        0x0) echo gateway-stalled ;;
+        *) echo unknown ;;
+    esac
+}
+
+health=$(connection_health)
+case "$health" in
+    healthy) rm -f "$state"; exit 0 ;;
+    disconnected|gateway-stalled) ;;
+    *)
+        # Require consecutive failed checks. Keep the one-reset latch until
+        # there is evidence the connection actually recovered.
+        [ ! -f "$state" ] || [ "$(cat "$state")" = attempted ] || rm -f "$state"
         exit 0
         ;;
-    '30 (disconnected)'|'120 (failed)') ;;
-    *) exit 0 ;;
 esac
 
 count=0
@@ -41,12 +74,12 @@ fi
 
 # Allow one reset per outage and leave saved profiles intact.
 readiness || exit 0
-case "$(nmcli -w 3 -g GENERAL.STATE device show wlan0 2>/dev/null)" in
-    '30 (disconnected)'|'120 (failed)') ;;
+case "$(connection_health)" in
+    disconnected|gateway-stalled) ;;
     *) exit 0 ;;
 esac
 printf '%s\n' attempted > "$state"
-echo 'Wi-Fi is still disconnected after three checks. Cycling the radio once.'
+echo "Wi-Fi recovery detected $health after three checks. Cycling the radio once."
 nmcli -w 5 radio wifi off || exit 1
 sleep 3
 if [ "$(get_setting wifi.enabled)" = 1 ] && [ "$(get_setting wifi.adhoc.enabled)" != 1 ]; then

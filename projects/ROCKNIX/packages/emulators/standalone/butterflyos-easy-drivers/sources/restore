@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Restore the Miyoo Flip display after an EasyCast/EasyPSP session.
+session=/run/butterflyos-easy-session
+[[ -f "$session/restore" ]] || exit 0
+rm -f "$session/restore"
+while IFS=$'\t' read -r file value; do
+  printf '%s\n' "$value" >"$file" || :
+done <"$session/settings"
+systemctl start sway
+for attempt in {1..30}; do
+  if systemctl is-active --quiet sway 2>/dev/null \
+     && [ -S /var/run/0-runtime-dir/sway-ipc.0.sock ]; then
+    systemctl start essway
+    exit 0
+  fi
+  sleep 0.2
+done
+echo "Easy session restore: Sway did not come up" >&2
+systemctl start essway
+exit 0

@@ -1,0 +1,207 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -37,6 +37,13 @@
+ #include "VolumeControl.h"
+ #include "guis/GuiNetPlay.h"
+ #include "Gamelist.h"
++#include <algorithm>
++#include <cerrno>
++#include <cstdio>
++#include <fcntl.h>
++#include <sstream>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+ ViewController* ViewController::sInstance = nullptr;
+ 
+@@ -100,8 +107,161 @@
+ 	sInstance = nullptr;
+ }
+ 
++
++namespace
++{
++// start promotes pending -> state synchronously, before it submits the Easy
++// service. Normal launches and unavailable-runtime fallbacks never arm a return.
++const char* easyPending = "/run/butterflyos-easy-return.pending";
++const char* easyState = "/run/butterflyos-easy-return.state";
++const size_t easyMaxState = 16384;
++
++bool validEasyField(const std::string& value)
++{
++	return !value.empty() && value.size() <= 4096 &&
++		std::none_of(value.begin(), value.end(), [](unsigned char c) { return c < 32 || c == 127; });
++}
++
++bool writeEasyPending(const std::string& data)
++{
++	const std::string temporary = std::string(easyPending) + ".tmp";
++	::unlink(temporary.c_str());
++	int fd = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
++	if (fd < 0)
++		return false;
++	size_t offset = 0;
++	while (offset < data.size())
++	{
++		ssize_t count = ::write(fd, data.data() + offset, data.size() - offset);
++		if (count < 0 && errno == EINTR)
++			continue;
++		if (count <= 0)
++			break;
++		offset += count;
++	}
++	const bool closed = ::close(fd) == 0;
++	if (offset == data.size() && closed && ::rename(temporary.c_str(), easyPending) == 0)
++		return true;
++	::unlink(temporary.c_str());
++	return false;
++}
++
++bool consumeEasyState(std::string& data)
++{
++	int fd = ::open(easyState, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
++	// Consume even malformed/deleted targets: never override later normal starts.
++	const bool consumed = ::unlink(easyState) == 0;
++	if (fd < 0)
++		return false;
++	struct stat info;
++	if (!consumed || ::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
++		info.st_size <= 0 || info.st_size > static_cast<off_t>(easyMaxState))
++	{
++		::close(fd);
++		return false;
++	}
++	char buffer[1024];
++	ssize_t count;
++	while ((count = ::read(fd, buffer, sizeof(buffer))) != 0)
++	{
++		if (count < 0 && errno == EINTR)
++			continue;
++		if (count < 0 || data.size() + count > easyMaxState)
++		{
++			::close(fd);
++			return false;
++		}
++		data.append(buffer, count);
++	}
++	::close(fd);
++	return true;
++}
++}
++
++void ViewController::saveEasyReturn(FileData* game, const LaunchGameOptions& options)
++{
++	// Clear only the candidate; the shell owns an already armed state file.
++	::unlink(easyPending);
++	const auto sourceName = game->getSourceFileData()->getSystemName();
++	const auto emulator = game->getEmulator();
++	const bool easyLaunch = (sourceName == "dreamcast" && emulator == "easycast") ||
++		(sourceName == "psp" && emulator == "easypsp");
++	if (!easyLaunch || options.netPlayMode == CLIENT ||
++		mState.getSystem() == nullptr ||
++		mState.viewing != GAME_LIST)
++		return;
++
++	auto view = getGameListView(mState.getSystem(), false);
++	auto simple = dynamic_cast<ISimpleGameListView*>(view.get());
++	auto cursor = view ? view->getCursor() : nullptr;
++	if (!simple || !cursor || cursor->getType() != GAME ||
++		cursor->getSourceFileData() != game->getSourceFileData())
++		return;
++
++	// Group entries share ROM objects with their source system; getParent() is
++	// not the displayed folder. Save the view's actual folder stack instead.
++	auto folder = simple->getCurrentFolder();
++	if (!folder)
++		folder = mState.getSystem()->getRootFolder();
++	const auto systemName = mState.getSystem()->getName();
++	const auto folderPath = folder->getPath();
++	const auto gamePath = cursor->getPath();
++	if (!validEasyField(systemName) || !validEasyField(folderPath) ||
++		!validEasyField(gamePath) || gamePath.front() != '/')
++		return;
++
++	if (!writeEasyPending("easy-return-v1\n" + systemName + "\n" + folderPath + "\n" + gamePath + "\n"))
++		LOG(LogWarning) << "Could not save Easy return navigation";
++}
++
++bool ViewController::restoreEasyReturn()
++{
++	std::string data;
++	if (!consumeEasyState(data))
++		return false;
++	std::istringstream input(data);
++	std::string version, systemName, folderPath, gamePath;
++	if (!std::getline(input, version) || version != "easy-return-v1" ||
++		!std::getline(input, systemName) || !std::getline(input, folderPath) ||
++		!std::getline(input, gamePath) || input.peek() != std::char_traits<char>::eof() ||
++		data.back() != '\n' || !validEasyField(systemName) ||
++		!validEasyField(folderPath) || !validEasyField(gamePath) || gamePath.front() != '/')
++		return false;
++
++	auto system = SystemData::getSystem(systemName);
++	if (!system || !system->isVisible() || system->isGroupChildSystem())
++		return false;
++	auto root = system->getRootFolder();
++	auto game = root->FindByPath(gamePath);
++	if (!game || game->getType() != GAME ||
++		(game->getSourceFileData()->getSystemName() != "dreamcast" &&
++		 game->getSourceFileData()->getSystemName() != "psp") ||
++		!Utils::FileSystem::exists(game->getSourceFileData()->getPath()))
++		return false;
++
++	// Rebuild the same displayed hierarchy, honoring hidden/Kid-mode filters.
++	// findChildrenListToDisplayAtCursor returns the root list on a miss, too.
++	system->setUIModeFilters();
++	std::stack<FileData*> stack;
++	auto children = root->findChildrenListToDisplayAtCursor(game, stack);
++	if (!children || std::find(children->begin(), children->end(), game) == children->end() ||
++		(stack.empty() ? root->getPath() : stack.top()->getPath()) != folderPath)
++		return false;
++	auto view = getGameListView(system);
++	view->setCursor(game); // List/grid implementations rebuild the Back stack.
++	if (view->getCursor() != game)
++		return false;
++	// Align the home carousel as well as the lower list (Games, not the child console).
++	goToSystemView(system, true);
++	goToGameList(system, true);
++	return true;
++}
++
+ void ViewController::goToStart(bool forceImmediate)
+ {
++	if (restoreEasyReturn())
++		return;
++
+ 	bool startOnGamelist = Settings::getInstance()->getBool("StartupOnGameList");
+ 
+ 	// If specific system is requested, go directly to the game list
+@@ -460,12 +620,15 @@
+ bool ViewController::doLaunchGame(FileData* game, LaunchGameOptions options)
+ {
++	saveEasyReturn(game, options);
+ 	if (mCurrentView) mCurrentView->onHide();
+ 
+ 	// Silence TTS when launching a game
+ 	TextToSpeech::getInstance()->say(" ");
+ 
+-	if (game->launchGame(mWindow, options))
++	const bool launched = game->launchGame(mWindow, options);
++	::unlink(easyPending); // The detached service owns any armed state.
++	if (launched)
+ 		if (game->getSourceFileData()->getSystemName() == "windows_installers")
+ 			return true;
+ 
+ 	return false;
+ }
+--- a/es-app/src/views/ViewController.h
++++ b/es-app/src/views/ViewController.h
+@@ -123,6 +123,8 @@
+ 
+ 	void playViewTransition(bool forceImmediate);
+ 	bool doLaunchGame(FileData* game, LaunchGameOptions options);
++	void saveEasyReturn(FileData* game, const LaunchGameOptions& options);
++	bool restoreEasyReturn();
+ 	bool checkLaunchOptions(FileData* game, LaunchGameOptions options, Vector3f center);
+ 	int getSystemId(SystemData* system);
+ 	void changeVolume(int increment);

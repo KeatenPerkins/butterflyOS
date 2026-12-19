@@ -11,6 +11,11 @@ PKG_TOOLCHAIN="manual"
 PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
           ppsspp-sa scummvmsa touchhle-sa vice-sa wine yabasanshiro-sa"
 
+if [ "${DEVICE}" = "RK3566" ] &&
+   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
+  PKG_DEPENDS_TARGET+=" butterflyos-easy-drivers"
+fi
+
 EMUS_32BIT=""
 
 PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
@@ -360,9 +365,15 @@ makeinstall_target() {
   add_es_system daphne
 
   ### Sega Dreamcast
+  local flycast_default=true easycast_default=false
+  if [ "${DEVICE}" = "RK3566" ] && [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ] &&
+     [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
+    flycast_default=false
+    easycast_default=true
+  fi
   case ${DEVICE} in
     H700|RK3326|RK3399|RK3576|RK3566|RK3588|SM6115)
-      add_emu_core dreamcast retroarch flycast2021 true
+      add_emu_core dreamcast retroarch flycast2021 "${flycast_default}"
       add_emu_core dreamcast retroarch flycast false
       add_emu_core dreamcast flycast flycast-sa false
       ;;
@@ -381,6 +392,9 @@ makeinstall_target() {
       ;;
   esac
   install_script "Start Flycast.sh"
+  if [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
+    add_emu_core dreamcast easycast easycast "${easycast_default}"
+  fi
   add_es_system dreamcast
 
   ### EasyRPG
@@ -1254,8 +1268,17 @@ makeinstall_target() {
   esac
 
   ### Sony Playstation Portable
-  add_emu_core psp ppsspp ppsspp-sa true
+  local ppsspp_default=true easypsp_default=false
+  if [ "${DEVICE}" = "RK3566" ] && [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ] &&
+     [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easypsp/PPSSPPSDL" ]; then
+    ppsspp_default=false
+    easypsp_default=true
+  fi
+  add_emu_core psp ppsspp ppsspp-sa "${ppsspp_default}"
   add_emu_core psp retroarch ppsspp false
+  if [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easypsp/PPSSPPSDL" ]; then
+    add_emu_core psp easypsp easypsp "${easypsp_default}"
+  fi
   add_es_system psp
   install_script "Start PPSSPP.sh"
 

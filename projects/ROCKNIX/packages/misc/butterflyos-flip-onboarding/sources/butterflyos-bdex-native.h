@@ -389,7 +389,7 @@ static int bdex_export_gen3(const char* source_path, bool party_source,
         }
         if (previous->species != national) goto fail_gen3;
         unsigned cleared_item = 0, reduced_evs = 0, cleared_moves = 0;
-        if (convert_gen2_pc_to_gen3(previous, national, &pokemon, &cleared_item, &reduced_evs, &cleared_moves) != PKSAV_ERROR_NONE) goto fail_gen3;
+        if (convert_gen2_pc_to_gen3(previous, national, &pokemon, &cleared_item, &reduced_evs, &cleared_moves, NULL) != PKSAV_ERROR_NONE) goto fail_gen3;
         pokemon.personality = pksav_littleendian32(personality);
         pokemon.language = pksav_littleendian16(0x0202); /* English, has species. */
         pokemon.blocks.misc.pokerus = previous->pokerus;
