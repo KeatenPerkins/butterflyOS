@@ -1,0 +1,119 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -217,7 +217,7 @@
+     };
+ 
+     const char* menu_rows[] = {"Resume", "Save state", "Load state", "More Settings", "Quit game"};
+-    const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
++    const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Microphone", "Back"};
+     const char* menu_shortcuts[] = {"M", "M + R2", "M + L2", "", "M + Start"};
+     SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
+     // Rasterize text for the 1024x768 panel while sharing SDL's logical
+@@ -242,17 +242,22 @@
+     };
+     SDL_Texture* menu_labels[5]{};
+     SDL_Texture* shortcut_labels[5]{};
+-    SDL_Texture* settings_labels[4]{};
++    SDL_Texture* settings_labels[5]{};
+     for (int i = 0; i < 5; ++i) {
+         menu_labels[i] = label_texture(menu_renderer, menu_font, menu_rows[i], text_color);
+         if (*menu_shortcuts[i])
+             shortcut_labels[i] = label_texture(menu_renderer, hint_font, menu_shortcuts[i], hint_color);
+     }
+-    for (int i = 0; i < 4; ++i)
++    for (int i = 0; i < 5; ++i)
+         settings_labels[i] = label_texture(menu_renderer, menu_font, settings_rows[i], text_color);
+     SDL_Texture* menu_title = label_texture(menu_renderer, menu_font, "Game controls", text_color);
+     SDL_Texture* settings_title = label_texture(menu_renderer, menu_font, "More Settings", text_color);
+     SDL_Texture* fast_hint = label_texture(menu_renderer, hint_font, "M + R1   Fast-forward", hint_color);
++    SDL_AudioDeviceID in = 0;
++    bool mic_failed = false;
++    SDL_Texture* system_mic = label_texture(menu_renderer, hint_font, "System", hint_color);
++    SDL_Texture* sim_mic = label_texture(menu_renderer, hint_font, "Simulated", hint_color);
++    SDL_Texture* missing_mic = label_texture(menu_renderer, hint_font, "Unavailable", hint_color);
+     SDL_Texture* on_label = label_texture(menu_renderer, hint_font, "On", hint_color);
+     SDL_Texture* off_label = label_texture(menu_renderer, hint_font, "Off", hint_color);
+     SDL_Texture* slot_label = nullptr;
+@@ -295,7 +300,7 @@
+         draw_label(more_settings ? settings_title : menu_title, 14, menu_offset + 17);
+         draw_label(fps_label, 242, menu_offset + 17, true);
+         // Keep controller actions in a single column with their shortcuts at right.
+-        const int rows = more_settings ? 4 : 5;
++        const int rows = 5;
+         for (int i = 0; i < rows; ++i) {
+             const SDL_Rect row = menu_row(i);
+             const bool selected = i == menu_selected;
+@@ -308,7 +313,8 @@
+             draw_label(more_settings ? settings_labels[i] : menu_labels[i],
+                        row.x + 9, row.y + row.h / 2);
+             SDL_Texture* hint = more_settings
+-                ? (i == 0 ? slot_label : i == 1 ? (show_fps ? on_label : off_label) : nullptr)
++                ? (i == 0 ? slot_label : i == 1 ? (show_fps ? on_label : off_label) :
++                   i == 3 ? (in ? system_mic : mic_failed ? missing_mic : sim_mic) : nullptr)
+                 : shortcut_labels[i];
+             draw_label(hint, row.x + row.w - 9, row.y + row.h / 2, true);
+         }
+@@ -330,8 +336,13 @@
+     SDL_AudioDeviceID out = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+     if (out) SDL_PauseAudioDevice(out, 0);
+ 
+-    SDL_AudioDeviceID in = 0;
+-    if (cfg.str("mic.source", "device") == "device") {
++    const auto toggle_mic = [&] {
++        mic_failed = false;
++        if (in) {
++            SDL_CloseAudioDevice(in);
++            in = 0;
++            return;
++        }
+         SDL_AudioSpec mw{}, mh{};
+         mw.freq = 44100;
+         mw.format = AUDIO_S16SYS;
+@@ -342,7 +353,9 @@
+         in = SDL_OpenAudioDevice(nullptr, 1, &mw, &mh, 0);
+         if (in) SDL_PauseAudioDevice(in, 0);
+         else Log(LogLevel::Warn, "[sdl] no microphone: %s (F1 still blows)\n", SDL_GetError());
+-    }
++        mic_failed = !in;
++    };
++    if (cfg.str("mic.source", "none") == "device") toggle_mic();
+ 
+     uint32_t keys = 0;
+     bool touching = false, quit = false;
+@@ -408,6 +421,8 @@
+             } else if (menu_selected == 2) {
+                 emu.mic().blow(1500);
+                 paused = false;
++            } else if (menu_selected == 3) {
++                toggle_mic();
+             } else {
+                 more_settings = false;
+                 menu_selected = 3;
+@@ -429,7 +444,7 @@
+     const auto tap_row = [&](int x, int y, bool down) {
+         const SDL_Point point{x, y};
+         int hit = -1;
+-        for (int i = 0; i < (more_settings ? 4 : 5); ++i) {
++        for (int i = 0; i < (5); ++i) {
+             const SDL_Rect row = menu_row(i);
+             if (SDL_PointInRect(&point, &row)) {
+                 hit = i;
+@@ -606,7 +621,7 @@
+             }
+             previous_guide = guide;
+             if (paused && !guide) {
+-                const int rows = more_settings ? 4 : 5;
++                const int rows = 5;
+                 if (pressed & (1u << 6)) menu_selected = (menu_selected + rows - 1) % rows;
+                 if (pressed & (1u << 7)) menu_selected = (menu_selected + 1) % rows;
+                 if (pressed & (1u << 1)) {
+@@ -719,6 +734,9 @@
+     SDL_DestroyTexture(fps_label);
+     SDL_DestroyTexture(fps_overlay);
+     SDL_DestroyTexture(settings_title);
++    SDL_DestroyTexture(system_mic);
++    SDL_DestroyTexture(sim_mic);
++    SDL_DestroyTexture(missing_mic);
+     SDL_DestroyTexture(on_label);
+     SDL_DestroyTexture(off_label);
+     SDL_DestroyTexture(slot_label);

@@ -1,0 +1,231 @@
+--- a/bananads/CMakeLists.txt
++++ b/bananads/CMakeLists.txt
+@@ -255,6 +255,8 @@
+     pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+     target_sources(bananads PRIVATE src/frontend_sdl.cpp)
+     target_link_libraries(bananads PRIVATE PkgConfig::SDL2)
++    pkg_check_modules(SDL2_TTF REQUIRED IMPORTED_TARGET SDL2_ttf)
++    target_link_libraries(bananads PRIVATE PkgConfig::SDL2_TTF)
+     target_compile_definitions(bananads PRIVATE BANANADS_SDL=1)
+ endif()
+ if(BANANADS_KMS STREQUAL "auto")
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -1,4 +1,5 @@
+ #include <SDL.h>
++#include <SDL_ttf.h>
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -167,6 +168,43 @@
+         SDL_RenderPresent(renderer);
+     };
+ 
++    const char* menu_rows[] = {"Resume", "Save state 1", "Load state 1", "Quit game"};
++    SDL_Texture* menu_labels[4]{};
++    SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
++    const bool ttf_ready = TTF_Init() == 0;
++    if (ttf_ready) {
++        TTF_Font* font = TTF_OpenFont("/usr/config/emulationstation/resources/Rubik-Regular.ttf", 14);
++        if (font) {
++            for (unsigned i = 0; i < 4; ++i) {
++                SDL_Surface* label = TTF_RenderUTF8_Blended(font, menu_rows[i], SDL_Color{230, 242, 255, 255});
++                if (label) {
++                    menu_labels[i] = SDL_CreateTextureFromSurface(menu_renderer, label);
++                    SDL_FreeSurface(label);
++                }
++            }
++            TTF_CloseFont(font);
++        }
++    }
++    int menu_selected = 0;
++    const auto draw_menu = [&] {
++        SDL_SetRenderDrawColor(menu_renderer, 12, 23, 43, 255);
++        SDL_RenderClear(menu_renderer);
++        for (int i = 0; i < 4; ++i) {
++            SDL_Rect row{24, (dual ? 22 : 118) + 38 * i, 208, 33};
++            SDL_SetRenderDrawColor(menu_renderer, i == menu_selected ? 34 : 23,
++                i == menu_selected ? 89 : 42, i == menu_selected ? 149 : 71, 255);
++            SDL_RenderFillRect(menu_renderer, &row);
++            if (menu_labels[i]) {
++                int width = 0, height = 0;
++                SDL_QueryTexture(menu_labels[i], nullptr, nullptr, &width, &height);
++                SDL_Rect label{row.x + 12, row.y + (row.h - height) / 2, width, height};
++                SDL_RenderCopy(menu_renderer, menu_labels[i], nullptr, &label);
++            }
++        }
++        SDL_RenderPresent(menu_renderer);
++        SDL_SetRenderDrawColor(menu_renderer, 0, 0, 0, 255);
++    };
++
+     SDL_AudioSpec want{}, have{};
+     want.freq = 48000;
+     want.format = AUDIO_S16SYS;
+@@ -201,7 +239,7 @@
+     FrameQueue fq;
+     auto tick = std::chrono::steady_clock::now();
+     const auto period = std::chrono::nanoseconds((long long)(1e9 / (refresh > 1 ? refresh : 60)));
+-    std::atomic<bool> run{true};
++    std::atomic<bool> run{true}, paused{false}, fast{false};
+     // the main thread's input and requests for the emulator's thread (applied before its next frame)
+     std::atomic<uint32_t> in_keys{0};
+     std::atomic<int> in_touch{-1};      // y << 16 | x, -1 released
+@@ -215,6 +253,11 @@
+             while (run.load(std::memory_order_relaxed) && !emu.stopped()) {
+                 if (int s = in_save.exchange(0)) emu.save_state(s);
+                 if (int s = in_load.exchange(0)) emu.load_state(s);
++                if (paused.load(std::memory_order_relaxed)) {
++                    due = std::chrono::steady_clock::now();
++                    std::this_thread::sleep_for(std::chrono::milliseconds(4));
++                    continue;
++                }
+                 emu.set_keys(in_keys.load(std::memory_order_relaxed));
+                 const int t = in_touch.load(std::memory_order_relaxed);
+                 if (t != touched) {
+@@ -224,7 +267,7 @@
+                 }
+                 emu.run_frame();
+                 fq.push(emu.top(), emu.bottom(), n);
+-                due += frame;
++                due += fast.load(std::memory_order_relaxed) ? frame / 2 : frame;
+                 auto now = std::chrono::steady_clock::now();
+                 if (due > now) std::this_thread::sleep_until(due);
+                 else if (now - due > frame * 4) due = now;  // too far behind: don't run to catch up
+@@ -233,14 +276,31 @@
+         });
+     }
+ 
+-    bool previous_start = false;
++    bool previous_guide = false, used_chord = false;
++    uint32_t previous_buttons = 0;
+-    Uint32 first_start = 0;
++    const SDL_JoystickID pad_id = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
+     while (!quit && !emu.stopped() && (!queued || run.load())) {
++        uint32_t chord_events = 0;
++        bool event_guide = previous_guide;
+         SDL_Event e;
+         while (SDL_PollEvent(&e)) {
++            if ((e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) &&
++                e.cbutton.which == pad_id) {
++                const bool down = e.type == SDL_CONTROLLERBUTTONDOWN;
++                if (e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE)
++                    event_guide = down;
++                else if (event_guide && down) {
++                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_START) chord_events |= 1u << 3;
++                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) chord_events |= 1u << 8;
++                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) chord_events |= 1u << 9;
++                }
++            }
+             if (e.type == SDL_QUIT ||
+                 (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
+                 quit = true;
++            else if (paused && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
++                                e.type == SDL_MOUSEBUTTONUP))
++                continue;
+             else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                 bool down = e.type == SDL_KEYDOWN;
+                 SDL_Keycode k = e.key.keysym.sym;
+@@ -289,23 +350,70 @@
+                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                 SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
+             };
++            uint32_t pad_keys = 0;
++            for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i)
++                if (SDL_GameControllerGetButton(pad, buttons[i]))
++                    pad_keys |= 1u << i;
++            if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
++                pad_keys |= 1u << 12;
++            const uint32_t pressed = pad_keys & ~previous_buttons;
++            previous_buttons = pad_keys;
+             const bool guide = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_GUIDE);
+-            const bool start = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
+-            if (!guide)
++            const uint32_t chords = chord_events | ((guide || previous_guide) ? pressed : 0);
++            const bool save = chords & (1u << 12);
++            pad_keys &= ~(1u << 12);
++            if (guide && !previous_guide) used_chord = false;
++            if (chords & (1u << 3)) {
++                quit = true;
++                used_chord = true;
++            }
++            if (!paused) {
++                if (chords & (1u << 8)) { fast = !fast; used_chord = true; }
++                if (save) {
++                    if (queued) in_save = 1; else emu.save_state(1);
++                    used_chord = true;
++                }
++                if (chords & (1u << 9)) {
++                    if (queued) in_load = 1; else emu.load_state(1);
++                    used_chord = true;
++                }
++            }
++            if (!guide && previous_guide) {
++                if (!used_chord && menu_labels[0]) {
++                    paused = !paused;
++                    if (paused) {
++                        menu_selected = 0;
++                        touching = false;
++                        if (queued) in_touch = -1; else emu.release_touch();
++                    }
++                }
+-                first_start = 0;
+-            if (guide && start && !previous_start) {
+-                const Uint32 now = SDL_GetTicks();
+-                if (first_start && now - first_start <= 2000)
+-                    quit = true;
+-                first_start = now;
+-            }
+-            previous_start = start;
+-            for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+-                if (guide && buttons[i] == SDL_CONTROLLER_BUTTON_START)
+-                    continue;
+-                if (SDL_GameControllerGetButton(pad, buttons[i]))
+-                    frame_keys |= 1u << i;
+-            }
++            }
++            previous_guide = guide;
++            if (paused && !guide) {
++                if (pressed & (1u << 6)) menu_selected = (menu_selected + 3) % 4;
++                if (pressed & (1u << 7)) menu_selected = (menu_selected + 1) % 4;
++                if (pressed & (1u << 1)) paused = false;
++                if (pressed & (1u << 0)) {
++                    if (menu_selected == 1) {
++                        if (queued) in_save = 1; else emu.save_state(1);
++                    } else if (menu_selected == 2) {
++                        if (queued) in_load = 1; else emu.load_state(1);
++                    } else if (menu_selected == 3) quit = true;
++                    paused = false;
++                    pad_keys = 0;
++                }
++            }
++            if (guide) pad_keys &= ~((1u << 3) | (1u << 8) | (1u << 9));
++            frame_keys |= pad_keys;
++        }
++        const bool audio_paused = paused || fast;
++        if (out && SDL_GetAudioDeviceStatus(out) != (audio_paused ? SDL_AUDIO_PAUSED : SDL_AUDIO_PLAYING))
++            SDL_PauseAudioDevice(out, audio_paused);
++        if (paused) {
++            in_keys = 0;
++            draw_menu();
++            SDL_Delay(16);
++            continue;
+         }
+         if (queued) {
+             in_keys = frame_keys;
+@@ -343,6 +454,7 @@
+             continue;
+         }
+         emu.set_keys(frame_keys);
++        if (fast) emu.run_frame();
+         emu.run_frame();  // the audio callback reads the SPU meanwhile: melonDS locks its output buffer
+ 
+         if (dual) {
+@@ -370,6 +482,8 @@
+     run = false;
+     if (emu_thread.joinable()) emu_thread.join();
+     if (cfg.flag("resume.on_quit", true)) emu.save_state(0);
++    for (auto* label : menu_labels) if (label) SDL_DestroyTexture(label);
++    if (ttf_ready) TTF_Quit();
+     if (in) SDL_CloseAudioDevice(in);
+     if (out) SDL_CloseAudioDevice(out);
+     if (dual) {

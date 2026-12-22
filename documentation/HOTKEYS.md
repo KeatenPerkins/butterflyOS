@@ -75,6 +75,30 @@ commands. Alpha 2 adds the clean Menu+Start-twice exit gesture to YabaSanshiro
 If a standalone application does not recognize a shortcut, use its native menu
 where available. Report the emulator, controller, and shortcut involved.
 
+### Nintendo DS · BananaDS (Flip)
+
+Choose **BananaDS layout** and **BananaDS microphone** in the Nintendo DS
+emulator settings. A per-game selection overrides the system setting.
+
+| Input | Action |
+|---|---|
+| M | Pause or resume |
+| M + Start | Exit |
+| M + R1 | Toggle fast-forward |
+| M + R2 / M + L2 | Save / load the selected state slot |
+| R2 | Cycle vertical, side by side, picture in picture and fullscreen |
+| L2 | Swap the screens |
+| Right stick / R3 | Move the stylus / press or hold to touch |
+
+**M → More Settings → Blow into mic** simulates blowing even with capture off.
+**Microphone** switches between simulated-only and system input for this
+session. System input uses the active recording device, if available.
+The default is simulated only.
+
+BananaDS reads a matching `.sav` beside the game. If absent, it imports a
+compatible same-name `.srm` or `.dsv` once. The original stays unchanged.
+Later progress is separate, and RetroArch save states do not transfer.
+
 ## Media player
 
 | Input | Action |

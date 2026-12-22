@@ -1,0 +1,148 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -170,36 +170,65 @@
+ 
+     const char* menu_rows[] = {"Resume", "Save state 1", "Load state 1", "Quit game"};
+-    SDL_Texture* menu_labels[4]{};
++    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "M + Start"};
+     SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
+     const bool ttf_ready = TTF_Init() == 0;
+-    if (ttf_ready) {
+-        TTF_Font* font = TTF_OpenFont("/usr/config/emulationstation/resources/Rubik-Regular.ttf", 14);
+-        if (font) {
+-            for (unsigned i = 0; i < 4; ++i) {
+-                SDL_Surface* label = TTF_RenderUTF8_Blended(font, menu_rows[i], SDL_Color{230, 242, 255, 255});
+-                if (label) {
+-                    menu_labels[i] = SDL_CreateTextureFromSurface(menu_renderer, label);
+-                    SDL_FreeSurface(label);
+-                }
+-            }
+-            TTF_CloseFont(font);
+-        }
+-    }
++    const char* font_path = "/usr/config/emulationstation/resources/Rubik-Regular.ttf";
++    TTF_Font* menu_font = ttf_ready ? TTF_OpenFont(font_path, 12) : nullptr;
++    TTF_Font* hint_font = ttf_ready ? TTF_OpenFont(font_path, 10) : nullptr;
++    const SDL_Color text_color{230, 242, 255, 255};
++    const SDL_Color hint_color{160, 197, 226, 255};
++    const auto label_texture = [&](TTF_Font* font, const char* text, SDL_Color color) -> SDL_Texture* {
++        if (!font) return nullptr;
++        SDL_Surface* surface = TTF_RenderUTF8_Blended(font, text, color);
++        if (!surface) return nullptr;
++        auto* texture = SDL_CreateTextureFromSurface(menu_renderer, surface);
++        SDL_FreeSurface(surface);
++        return texture;
++    };
++    SDL_Texture* menu_labels[4]{};
++    SDL_Texture* shortcut_labels[4]{};
++    for (int i = 0; i < 4; ++i) {
++        menu_labels[i] = label_texture(menu_font, menu_rows[i], text_color);
++        shortcut_labels[i] = label_texture(hint_font, menu_shortcuts[i], hint_color);
++    }
++    SDL_Texture* menu_title = label_texture(menu_font, "Game controls", text_color);
++    SDL_Texture* fast_hint = label_texture(hint_font, "M + R1   Fast-forward", hint_color);
++    SDL_Texture* fps_label = nullptr;
++    int shown_fps = -2;
++    const auto draw_label = [&](SDL_Texture* label, int x, int y, bool align_right = false) {
++        if (!label) return;
++        int width = 0, height = 0;
++        SDL_QueryTexture(label, nullptr, nullptr, &width, &height);
++        SDL_Rect bounds{x - (align_right ? width : 0), y - height / 2, width, height};
++        SDL_RenderCopy(menu_renderer, label, nullptr, &bounds);
++    };
+     int menu_selected = 0;
+-    const auto draw_menu = [&] {
++    const auto draw_menu = [&](int fps) {
++        const int offset = dual ? 0 : 96;
++        if (shown_fps != fps) {
++            SDL_DestroyTexture(fps_label);
++            const std::string text = fps < 0 ? "Emu FPS: --" : "Emu FPS: " + std::to_string(fps);
++            fps_label = label_texture(hint_font, text.c_str(), hint_color);
++            shown_fps = fps;
++        }
+         SDL_SetRenderDrawColor(menu_renderer, 12, 23, 43, 255);
+         SDL_RenderClear(menu_renderer);
++        draw_label(menu_title, 14, offset + 17);
++        draw_label(fps_label, 242, offset + 17, true);
++        // Keep controller actions in a single column with their shortcuts at right.
+         for (int i = 0; i < 4; ++i) {
+-            SDL_Rect row{24, (dual ? 22 : 118) + 38 * i, 208, 33};
+-            SDL_SetRenderDrawColor(menu_renderer, i == menu_selected ? 34 : 23,
+-                i == menu_selected ? 89 : 42, i == menu_selected ? 149 : 71, 255);
++            SDL_Rect row{12, offset + 32 + 34 * i, 232, 29};
++            const bool selected = i == menu_selected;
++            SDL_SetRenderDrawColor(menu_renderer, selected ? 74 : 44,
++                                    selected ? 143 : 66, selected ? 195 : 99, 255);
+             SDL_RenderFillRect(menu_renderer, &row);
+-            if (menu_labels[i]) {
+-                int width = 0, height = 0;
+-                SDL_QueryTexture(menu_labels[i], nullptr, nullptr, &width, &height);
+-                SDL_Rect label{row.x + 12, row.y + (row.h - height) / 2, width, height};
+-                SDL_RenderCopy(menu_renderer, menu_labels[i], nullptr, &label);
+-            }
+-        }
++            SDL_Rect interior{row.x + 1, row.y + 1, row.w - 2, row.h - 2};
++            SDL_SetRenderDrawColor(menu_renderer, selected ? 29 : 23,
++                                    selected ? 73 : 42, selected ? 112 : 71, 255);
++            SDL_RenderFillRect(menu_renderer, &interior);
++            draw_label(menu_labels[i], row.x + 9, row.y + row.h / 2);
++            draw_label(shortcut_labels[i], row.x + row.w - 9, row.y + row.h / 2, true);
++        }
++        draw_label(fast_hint, 14, offset + 179);
+         SDL_RenderPresent(menu_renderer);
+         SDL_SetRenderDrawColor(menu_renderer, 0, 0, 0, 255);
+@@ -241,4 +270,7 @@
+     const auto period = std::chrono::nanoseconds((long long)(1e9 / (refresh > 1 ? refresh : 60)));
+     std::atomic<bool> run{true}, paused{false}, fast{false};
++    std::atomic<unsigned> fps_frames{0};
++    auto fps_since = std::chrono::steady_clock::now();
++    int last_fps = -1;
+     // the main thread's input and requests for the emulator's thread (applied before its next frame)
+     std::atomic<uint32_t> in_keys{0};
+@@ -267,4 +299,5 @@
+                 }
+                 emu.run_frame();
++                fps_frames.fetch_add(1, std::memory_order_relaxed);
+                 fq.push(emu.top(), emu.bottom(), n);
+                 due += fast.load(std::memory_order_relaxed) ? frame / 2 : frame;
+@@ -415,7 +448,16 @@
+         if (paused) {
+             in_keys = 0;
+-            draw_menu();
++            draw_menu(last_fps);
++            fps_frames.store(0, std::memory_order_relaxed);
++            fps_since = std::chrono::steady_clock::now();
+             SDL_Delay(16);
+             continue;
++        }
++        const auto fps_now = std::chrono::steady_clock::now();
++        const double fps_seconds = std::chrono::duration<double>(fps_now - fps_since).count();
++        if (fps_seconds >= 1.0) {
++            const unsigned frames = fps_frames.exchange(0, std::memory_order_relaxed);
++            last_fps = static_cast<int>(frames / fps_seconds + 0.5);
++            fps_since = fps_now;
+         }
+         if (queued) {
+@@ -455,6 +497,8 @@
+         }
+         emu.set_keys(frame_keys);
+-        if (fast) emu.run_frame();
++        const bool fast_frame = fast.load(std::memory_order_relaxed);
++        if (fast_frame) emu.run_frame();
+         emu.run_frame();  // the audio callback reads the SPU meanwhile: melonDS locks its output buffer
++        fps_frames.fetch_add(fast_frame ? 2 : 1, std::memory_order_relaxed);
+ 
+         if (dual) {
+@@ -483,5 +527,11 @@
+     if (emu_thread.joinable()) emu_thread.join();
+     if (cfg.flag("resume.on_quit", true)) emu.save_state(0);
+-    for (auto* label : menu_labels) if (label) SDL_DestroyTexture(label);
++    for (auto* label : menu_labels) SDL_DestroyTexture(label);
++    for (auto* label : shortcut_labels) SDL_DestroyTexture(label);
++    SDL_DestroyTexture(menu_title);
++    SDL_DestroyTexture(fast_hint);
++    SDL_DestroyTexture(fps_label);
++    if (menu_font) TTF_CloseFont(menu_font);
++    if (hint_font) TTF_CloseFont(hint_font);
+     if (ttf_ready) TTF_Quit();
+     if (in) SDL_CloseAudioDevice(in);

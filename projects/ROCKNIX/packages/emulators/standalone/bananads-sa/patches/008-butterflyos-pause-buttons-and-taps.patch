@@ -1,0 +1,102 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -264,14 +264,13 @@
+         const int rows = more_settings ? 4 : 5;
+         for (int i = 0; i < rows; ++i) {
+             const SDL_Rect row = menu_row(i);
+-            if (i == menu_selected) {
+-                SDL_Rect highlight = row;
+-                SDL_SetRenderDrawColor(menu_renderer, 29, 54, 82, 255);
+-                SDL_RenderFillRect(menu_renderer, &highlight);
+-                highlight.w = 2;
+-                SDL_SetRenderDrawColor(menu_renderer, 104, 181, 238, 255);
+-                SDL_RenderFillRect(menu_renderer, &highlight);
+-            }
++            const bool selected = i == menu_selected;
++            SDL_SetRenderDrawColor(menu_renderer, selected ? 29 : 20, selected ? 54 : 37,
++                                   selected ? 82 : 61, 255);
++            SDL_RenderFillRect(menu_renderer, &row);
++            SDL_SetRenderDrawColor(menu_renderer, selected ? 104 : 54, selected ? 181 : 83,
++                                   selected ? 238 : 117, 255);
++            SDL_RenderDrawRect(menu_renderer, &row);
+             draw_label(more_settings ? settings_labels[i] : menu_labels[i],
+                        row.x + 9, row.y + row.h / 2);
+             SDL_Texture* hint = more_settings
+@@ -392,6 +391,30 @@
+             paused = false;
+         }
+     };
++    int pressed_row = -1;
++    SDL_FingerID pressed_finger = -1;
++    const auto tap_row = [&](int x, int y, bool down) {
++        const SDL_Point point{x, y};
++        int hit = -1;
++        for (int i = 0; i < (more_settings ? 4 : 5); ++i) {
++            const SDL_Rect row = menu_row(i);
++            if (SDL_PointInRect(&point, &row)) {
++                hit = i;
++                break;
++            }
++        }
++        if (down) {
++            pressed_row = hit;
++            if (hit >= 0) menu_selected = hit;
++        } else {
++            const bool activate = hit >= 0 && hit == pressed_row;
++            pressed_row = -1;
++            if (activate) {
++                menu_selected = hit;
++                activate_menu_row();
++            }
++        }
++    };
+     while (!quit && !emu.stopped() && (!queued || run.load())) {
+         uint32_t chord_events = 0;
+         bool event_guide = previous_guide;
+@@ -411,23 +434,24 @@
+             if (e.type == SDL_QUIT ||
+                 (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
+                 quit = true;
+-            else if (paused && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
+-                                e.type == SDL_MOUSEBUTTONUP)) {
+-                if (e.type == SDL_MOUSEBUTTONDOWN && e.button.windowID == touch_window &&
+-                    e.button.button == SDL_BUTTON_LEFT) {
+-                    const SDL_Point point{e.button.x, e.button.y};
+-                    const int rows = more_settings ? 4 : 5;
+-                    for (int i = 0; i < rows; ++i) {
+-                        const SDL_Rect row = menu_row(i);
+-                        if (SDL_PointInRect(&point, &row)) {
+-                            menu_selected = i;
+-                            activate_menu_row();
+-                            break;
+-                        }
++            else if (paused && (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP)) {
++                if (e.tfinger.windowID == touch_window) {
++                    const bool down = e.type == SDL_FINGERDOWN;
++                    if (down && pressed_finger == -1) pressed_finger = e.tfinger.fingerId;
++                    if (e.tfinger.fingerId == pressed_finger) {
++                        if (!down) pressed_finger = -1;
++                        tap_row(int(e.tfinger.x * 256), int(e.tfinger.y * (dual ? 192 : 384)), down);
+                     }
+                 }
+                 continue;
+             }
++            else if (paused && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
++                                e.type == SDL_MOUSEBUTTONUP)) {
++                if (e.type != SDL_MOUSEMOTION && e.button.which != SDL_TOUCH_MOUSEID &&
++                    e.button.windowID == touch_window && e.button.button == SDL_BUTTON_LEFT)
++                    tap_row(e.button.x, e.button.y, e.type == SDL_MOUSEBUTTONDOWN);
++                continue;
++            }
+             else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                 bool down = e.type == SDL_KEYDOWN;
+                 SDL_Keycode k = e.key.keysym.sym;
+@@ -511,6 +535,8 @@
+                     paused = !paused;
+                     if (paused) {
+                         menu_selected = 0;
++                        pressed_row = -1;
++                        pressed_finger = -1;
+                         more_settings = false;
+                         refresh_slot();
+                         touching = false;

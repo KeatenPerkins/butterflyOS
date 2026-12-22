@@ -1,0 +1,71 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -186,18 +186,15 @@
+     const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
+     const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start"};
+     SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
+-    const int menu_height = dual ? 192 : 384;
++    // Rasterize text for the 1024x768 panel while sharing SDL's logical
++    // coordinates with touch, even when the compositor resizes the window.
++    constexpr int menu_font_scale = 4;
+     const int menu_offset = dual ? 0 : 96;
+-    int screen_width = 256, screen_height = menu_height;
+-    SDL_GetRendererOutputSize(menu_renderer, &screen_width, &screen_height);
+-    const float menu_scale = std::min(screen_width / 256.0f, screen_height / float(menu_height));
+-    const int menu_left = (screen_width - int(256 * menu_scale)) / 2;
+-    const int menu_top = (screen_height - int(menu_height * menu_scale)) / 2;
+     const auto menu_row = [&](int i) { return SDL_Rect{12, menu_offset + 32 + 28 * i, 232, 25}; };
+     const bool ttf_ready = TTF_Init() == 0;
+     const char* font_path = "/usr/config/emulationstation/resources/Rubik-Regular.ttf";
+-    TTF_Font* menu_font = ttf_ready ? TTF_OpenFont(font_path, std::max(1, int(12 * menu_scale + 0.5f))) : nullptr;
+-    TTF_Font* hint_font = ttf_ready ? TTF_OpenFont(font_path, std::max(1, int(10 * menu_scale + 0.5f))) : nullptr;
++    TTF_Font* menu_font = ttf_ready ? TTF_OpenFont(font_path, 12 * menu_font_scale) : nullptr;
++    TTF_Font* hint_font = ttf_ready ? TTF_OpenFont(font_path, 10 * menu_font_scale) : nullptr;
+     TTF_Font* overlay_font = ttf_ready ? TTF_OpenFont(font_path, 10) : nullptr;
+     const SDL_Color text_color{230, 242, 255, 255};
+     const SDL_Color hint_color{160, 197, 226, 255};
+@@ -246,9 +243,10 @@
+         if (!label) return;
+         int width = 0, height = 0;
+         SDL_QueryTexture(label, nullptr, nullptr, &width, &height);
+-        SDL_Rect bounds{menu_left + int(x * menu_scale) - (align_right ? width : 0),
+-                        menu_top + int(y * menu_scale) - height / 2, width, height};
+-        SDL_RenderCopy(menu_renderer, label, nullptr, &bounds);
++        const float w = width / float(menu_font_scale);
++        const float h = height / float(menu_font_scale);
++        const SDL_FRect bounds{x - (align_right ? w : 0), y - h / 2, w, h};
++        SDL_RenderCopyF(menu_renderer, label, nullptr, &bounds);
+     };
+     int menu_selected = 0;
+     const auto draw_menu = [&](int fps) {
+@@ -258,8 +256,6 @@
+             fps_label = label_texture(menu_renderer, hint_font, text.c_str(), hint_color);
+             shown_fps = fps;
+         }
+-        // Draw the pause UI at output resolution, then restore gameplay scaling for input.
+-        SDL_RenderSetLogicalSize(menu_renderer, 0, 0);
+         SDL_SetRenderDrawColor(menu_renderer, 13, 22, 39, 255);
+         SDL_RenderClear(menu_renderer);
+         draw_label(more_settings ? settings_title : menu_title, 14, menu_offset + 17);
+@@ -269,11 +265,10 @@
+         for (int i = 0; i < rows; ++i) {
+             const SDL_Rect row = menu_row(i);
+             if (i == menu_selected) {
+-                SDL_Rect highlight{menu_left + int(row.x * menu_scale), menu_top + int(row.y * menu_scale),
+-                                   int(row.w * menu_scale), int(row.h * menu_scale)};
++                SDL_Rect highlight = row;
+                 SDL_SetRenderDrawColor(menu_renderer, 29, 54, 82, 255);
+                 SDL_RenderFillRect(menu_renderer, &highlight);
+-                highlight.w = std::max(1, int(2 * menu_scale));
++                highlight.w = 2;
+                 SDL_SetRenderDrawColor(menu_renderer, 104, 181, 238, 255);
+                 SDL_RenderFillRect(menu_renderer, &highlight);
+             }
+@@ -289,7 +284,6 @@
+             draw_label(slot_label, 242, menu_offset + 179, true);
+         }
+         SDL_RenderPresent(menu_renderer);
+-        SDL_RenderSetLogicalSize(menu_renderer, 256, menu_height);
+         SDL_SetRenderDrawColor(menu_renderer, 0, 0, 0, 255);
+     };
+ 

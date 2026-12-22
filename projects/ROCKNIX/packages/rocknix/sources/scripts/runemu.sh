@@ -152,6 +152,14 @@ set_kill stop
 ### Determine which emulator we're launching and make appropriate adjustments before launching.
 ${VERBOSE} && log $0 "Configuring for ${EMULATOR}"
 case ${EMULATOR} in
+  bananads)
+    set_kill set "-15 bananads"
+    BANANADS_LAYOUT=$(get_setting bananads_layout "${PLATFORM}" "${ROMNAME##*/}")
+    BANANADS_MIC=$(get_setting bananads_microphone "${PLATFORM}" "${ROMNAME##*/}")
+    export BANANADS_LAYOUT BANANADS_MIC
+    export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/bananads/flip-gamecontrollerdb.txt
+    RUNTHIS='/usr/bin/start_bananads.sh "${ROMNAME}"'
+  ;;
   mednafen)
     set_kill set "-9 mednafen"
     RUNTHIS='${RUN_SHELL} /usr/bin/start_mednafen.sh "${ROMNAME}" "${CORE}" "${PLATFORM}"'
@@ -429,6 +437,9 @@ fi
 
 ### Set the governor mode for emulation
 CPU_GOVERNOR=$(get_setting "cpugovernor" "${PLATFORM}" "${ROMNAME##*/}")
+if [ "${EMULATOR}" = bananads ] && [ -z "${CPU_GOVERNOR}" ]; then
+  CPU_GOVERNOR=performance
+fi
 ${VERBOSE} && log $0 "Set emulation performance mode to (${CPU_GOVERNOR})"
 ${CPU_GOVERNOR}
 

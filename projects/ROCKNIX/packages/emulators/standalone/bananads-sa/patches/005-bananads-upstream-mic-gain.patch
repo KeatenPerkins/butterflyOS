@@ -1,0 +1,86 @@
+Backport BananaDS microphone gain from JorreFog, upstream commit e54aaa8e2693352ad9f33a0d3d75ea4b887f1957.
+
+diff --git a/bananads/src/emu.cpp b/bananads/src/emu.cpp
+index 41b372f..0dfcfad 100644
+--- a/bananads/src/emu.cpp
++++ b/bananads/src/emu.cpp
+@@ -115,6 +115,7 @@ static uint64_t now_us() {
+ 
+ Emu::Emu(const Config& cfg) : cfg_(cfg) {
+     MicTuning mt;
++    mt.gain = cfg.real("mic.gain", mt.gain);
+     mt.threshold = cfg.real("mic.threshold", mt.threshold);
+     mt.gate_k = cfg.real("mic.gate", mt.gate_k);
+     mt.coupling_max = cfg.real("mic.coupling_max", mt.coupling_max);
+diff --git a/bananads/src/mic.cpp b/bananads/src/mic.cpp
+index 53f7e69..45a08f0 100644
+--- a/bananads/src/mic.cpp
++++ b/bananads/src/mic.cpp
+@@ -31,12 +31,13 @@ void Mic::put(int16_t s) {
+ void Mic::push(const int16_t* pcm, int n, int rate) {
+     std::lock_guard<std::mutex> l(mu_);
+     if (rate > 0) rate_ = rate;
++    const double gain = t_.gain > 0 ? t_.gain : 1.0;
+     for (int i = 0; i < n; i++) {
+-        double x = pcm[i];
++        double x = pcm[i] * gain;
+         double y = x - hp_x_ + 0.998 * hp_y_;
+         hp_x_ = x;
+         hp_y_ = y;
+-        blk_.push_back((int16_t)std::clamp(y, -32768.0, 32767.0));
++        blk_.push_back(y);
+         captured_++;
+         if ((int)blk_.size() >= t_.block) block_done();
+     }
+@@ -44,7 +45,7 @@ void Mic::push(const int16_t* pcm, int n, int rate) {
+ 
+ void Mic::block_done() {
+     double sum = 0;
+-    for (int16_t s : blk_) sum += (double)s * s;
++    for (double s : blk_) sum += s * s;
+     double level = std::sqrt(sum / blk_.size()) / 32768.0;
+     double out = out_level_.load(std::memory_order_relaxed);
+ 
+@@ -88,7 +89,7 @@ void Mic::block_done() {
+     for (size_t i = 0; i < blk_.size();) {
+         double a = i == 0 ? last_ : blk_[i - 1];
+         double s = a + (blk_[i] - a) * frac_;
+-        put(open_ ? (int16_t)s : 0);
++        put(open_ ? (int16_t)std::clamp(s, -32768.0, 32767.0) : 0);  // (clipped here only: a gained blow is full scale)
+         frac_ += step;
+         while (frac_ >= 1.0 && i < blk_.size()) {
+             frac_ -= 1.0;
+diff --git a/bananads/src/mic.h b/bananads/src/mic.h
+index 72b0b48..0a1c5ed 100644
+--- a/bananads/src/mic.h
++++ b/bananads/src/mic.h
+@@ -21,6 +21,11 @@
+ namespace bananads {
+ 
+ struct MicTuning {
++    // mic.gain: what the mic gives is multiplied by this first (the gate, its meter and the game all see the louder
++    // sound). A DS's own mic has an amplifier the game turns up; the rk817 on the RG DS Plus gives a voice at about
++    // -40 dBFS, which the gate's bar never let through (BananaOS #14: Nintendogs heard no voice, only blows).
++    // melonDS Android multiplies its device mic by 10 the same way. 1 = the mic as it is.
++    double gain = 10.0;
+     double threshold = 0.05;     // mic.threshold: above the floor, full scale = 1 (Settings: high 0.02, medium 0.05, low 0.15)
+     double gate_k = 3.0;         // mic.gate: 0 turns the echo gate off
+     double coupling_max = 4.0;   // mic.coupling_max
+@@ -66,7 +71,7 @@ private:
+     size_t rd_ = 0, wr_ = 0;
+ 
+     // capture-rate state
+-    std::vector<int16_t> blk_;
++    std::vector<double> blk_;     // (after the gain, not clipped: the gate tells a blow from loud game sound)
+     double hp_x_ = 0, hp_y_ = 0;
+     double floor_ = 0;
+     int floor_n_ = 0;
+@@ -77,7 +82,7 @@ private:
+     int64_t captured_ = 0;
+     int rate_ = 44100;
+     double frac_ = 0;         // resampler phase
+-    int16_t last_ = 0;
++    double last_ = 0;
+     float m_level_ = 0, m_bar_ = 0;
+ 
+     std::atomic<float> out_level_{0};
