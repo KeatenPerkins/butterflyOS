@@ -12,6 +12,7 @@ version requirements, download instructions, and the older-build migration.
 ## For users and testers
 
 - [Nintendo DS controls](HOTKEYS.md#nintendo-ds-controls) covers screen switching, stylus input, microphone options and saves.
+- [What changed in v1.9.7](RELEASE_NOTES_v1.9.7.md)
 - [What changed in v1.9.6](RELEASE_NOTES_v1.9.6.md)
 
 - [Quick Start](QUICK_START.md): download verification, card writing, first
@@ -25,8 +26,8 @@ version requirements, download instructions, and the older-build migration.
 - [Installation and recovery](BUTTERFLYOS_INSTALL_AND_RECOVERY.md): the
   device-specific SD-boot change, backup export, reflashing, and exact restore.
 - [ButterflyOS will not boot](BUTTERFLYOS_INSTALL_AND_RECOVERY.md#boot-troubleshooting-and-recovery):
-  card/slot checks, Windows Setup logs, other bootloaders, and the external
-  Spruce recovery guide when an original backup is unavailable.
+  card and slot checks, Setup logs, unknown preloaders and recovery options
+  if neither system boots.
 - [Features](FEATURES.md): current capabilities and their limits.
 - [How to update](UPDATES.md#how-to-update): free SD-card space, downloading,
   verification, restarting to install, and checking the new version.

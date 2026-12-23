@@ -1,51 +1,18 @@
 # ButterflyOS Quick Start
 
-**ATTENTION**
+For **Miyoo Flip V1/V2**. The Miyoo Mini Flip is unsupported.
 
-Your Miyoo Flip comes with Miyoo's original operating system installed inside the
-console. A small startup program, called the **bootloader** (or **preloader**),
-tells it where to find the system when you turn it on.
+**Installing for the first time?** Follow the [illustrated installation guide](BUTTERFLYOS_INSTALL_AND_RECOVERY.md#first-time-installation)
+from download through recovery backup. Setup changes the internal preloader
+and keeps Miyoo’s original OS installed.
 
-To let it start ButterflyOS from an SD card, ButterflyOS Setup makes a small
-change to that startup program. It keeps the original Miyoo operating system installed:
-with the ButterflyOS card removed, the console can still start Miyoo's operating system.
-
-**Before making that change, Setup saves a copy of your device's original
-preloader and a checksum.** The checksum lets the recovery tool check that the
-backup is intact. This backup is what lets you undo the change and return to
-stock Miyoo boot behavior. Installation and restoring the original preloader
-have been tested on real Flip V2 devices, using their verified backups.
-
-<img src="assets/export-recovery.png" alt="Export Recovery Backup tool icon" width="96">
-
-**Do not skip exporting your recovery backup.** After your first ButterflyOS
-boot, open **Tools → Export Recovery Backup** and follow the download steps
-below. Keep both the exported archive and its `.sha256` checksum on your PC or
-another safe drive. A copy left only on the SD card can be lost if that card
-fails or is formatted. Keep each device's backup clearly labeled.
-
-<img src="assets/restore-stock.png" alt="Restore Stock Miyoo Boot tool icon" width="96">
-
-If you want to undo the setup, **Tools → Restore Stock Miyoo Boot** uses your
-verified original backup. **Keep that backup even if everything works today—
-it is your way back if you need recovery later.**
-
-**Switching to another operating system?** It may work with the ButterflyOS
-preloader change still installed, but another OS may expect the original Miyoo
-preloader. We strongly recommend using **Tools → Restore Stock Miyoo Boot**
-before switching away from ButterflyOS, then following the new operating
-system's installation instructions.
-
-ButterflyOS supports **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported. Back up saves and other
-important files before installation or reflashing.
-
-Read [current build status](CURRENT_BUILD_STATUS.md) before testing. Download
-the image and matching checksum from the
-[latest stable release](https://github.com/KeatenPerkins/butterflyOS/releases/latest).
+Already running ButterflyOS? [Update your system](UPDATES.md#how-to-update)
+or [replace the OS card](BUTTERFLYOS_INSTALL_AND_RECOVERY.md#already-installed-butterflyos-before).
+If you’re ready to play, [add games and BIOS files](#add-games-and-bios-files).
 
 ## What you need
 
-- A Miyoo Flip V1 or V2
+- A Miyoo Flip V1/V2
 - A reliable microSD card and card reader
 - The Miyoo Flip V1/V2 ButterflyOS `.img.gz` release file
 - Its matching `.sha256` file
@@ -55,11 +22,12 @@ ButterflyOS does not contain games or proprietary console BIOS files.
 
 ## Verify the download
 
+Get the image and checksum from the [latest stable release](https://github.com/KeatenPerkins/butterflyOS/releases/latest).
 Keep the downloaded image and its matching checksum file in the same directory.
 Run this command from that directory on Linux:
 
 ```sh
-sha256sum -c ButterflyOS-*-Miyoo-Flip-V2.img.gz.sha256
+sha256sum -c ButterflyOS-Miyoo-Flip-V2-*.img.gz.sha256
 ```
 
 The result must say `OK`. If it does not, delete the download and obtain it
@@ -88,46 +56,9 @@ after booting the Flip, or mount the data partition on a Linux computer.
 
 ## First-time device setup
 
-ButterflyOS uses a reversible SD-boot setup while leaving the stock Miyoo OS
-installed internally.
-
-This is for a stock Flip V1 or V2 that has not already had ButterflyOS SD boot enabled.
-Keep the device adequately charged; use the front charging port for external
-power. The rear USB port is not the charging port.
-
-1. Put the prepared card in the **left-hand slot**.
-
-   <img src="assets/sd-left.png" alt="First installation: ButterflyOS SD card goes into the left-hand slot" width="240">
-
-   *Left-hand slot, viewed from the front of the device.*
-
-2. Boot the stock Miyoo OS and open **Apps → ButterflyOS Setup**.
-3. Read the warning. Launch **ButterflyOS Setup** a second time within five
-   minutes to confirm.
-4. Do not remove power or the card while the setup runs.
-5. After the device powers off, move the card to the **right-hand slot**.
-
-   <img src="assets/sd-right.png" alt="After setup powers off the device, move the SD card into the right-hand slot to boot ButterflyOS" width="240">
-
-   *Right-hand slot, viewed from the front of the device.*
-
-6. Boot ButterflyOS and allow first-boot initialization to finish.
-7. Open **Tools → ButterflyOS Boot Check**. Tools is on the home screen and
-   also in the Start main menu.
-8. Open **Tools → Export Recovery Backup**, then download the
-   resulting archive and `.sha256` file to another computer. Do this before
-   ever reflashing the ButterflyOS card.
-
-If the stock OS does not detect the card or does not initially show
-**ButterflyOS Setup**, shut down normally, wait until fully powered off, reseat
-the card in the left slot, and cold boot again. This was occasionally necessary
-on both qualification devices. Never reseat the card while powered on. If it
-remains intermittent, stop and test or replace the card before running Setup.
-
-Afterward, the device boots ButterflyOS when its card is inserted and boots the
-stock Miyoo OS when the card is removed. Read the complete
-[installation and recovery guide](BUTTERFLYOS_INSTALL_AND_RECOVERY.md) before
-starting, especially the current exact-restoration and licensing caveats.
+With the Flip powered off, insert the prepared card in the **left slot**.
+[Continue with the illustrated Setup instructions](BUTTERFLYOS_INSTALL_AND_RECOVERY.md#2-run-setup-in-the-left-slot)
+for both launches, the move to the right slot and your recovery backup.
 
 On a fresh install with Welcome & Setup, the wizard appears after ButterflyOS
 boots. It offers language, time zone (region, country, then location), Wi-Fi,

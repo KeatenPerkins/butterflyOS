@@ -1,6 +1,12 @@
 # Current build and test status
 
-## Stable build 20261226
+## Stable v1.9.7 · build 20261226
+
+The flash image and standalone Setup ZIP add support for the tested December
+preloader. The installed OS and OTA are unchanged from v1.9.6.
+See the [release notes](RELEASE_NOTES_v1.9.7.md).
+
+## Earlier release v1.9.6
 
 ButterflyOS v1.9.6 for Miyoo Flip V1/V2 uses the same image and OTA payload
 as Development build `20261226`. The Miyoo Mini Flip is unsupported.

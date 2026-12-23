@@ -83,6 +83,9 @@ dd if="${MTD}ro" of="$orig" bs=2048 count=1024 2>>"$LOG" || fail "could not read
 before=$(sha256sum "$orig" | cut -c1-64)
 log "original SHA-256: $before"
 case "$before" in
+  854508fa6301624bf30340355691aa6840e99558718da6e88d392ab6ca9ad039)
+    log "recognized December recovery test revision"
+    ;;
   dfdd7d20d6fd3beb18350dcf8fa58740b40b4baaf39467d45076f949053a2922)
     log "recognized qualified stock preloader revision"
     ;;
@@ -96,7 +99,13 @@ AWK_SCRIPT=$HERE/fdtpatch.awk sh "$HERE/patch-preloader.sh" "$orig" "$patched" >
 after=$(sha256sum "$patched" | cut -c1-64)
 log "patched SHA-256:  $after"
 
+if [ "$before" = 854508fa6301624bf30340355691aa6840e99558718da6e88d392ab6ca9ad039 ]; then
+  [ "$after" = 987ef54a835dd30fdc9505c02c7652cef20254d73811a730bccc337e90da78bf ] || fail "unexpected December patch result"
+fi
 backup=$RECOVERY_DIR/preloader-original.img
+if [ -f "$backup" ] && [ "$(sha256sum "$backup" | cut -c1-64)" != "$before" ]; then
+  fail "different recovery backup on card; preserve it before testing"
+fi
 backup_sum=$backup.sha256
 cp "$orig" "$backup" || fail "could not save the device backup"
 printf '%s  %s\n' "$before" "preloader-original.img" >"$backup_sum" || fail "could not save backup checksum"

@@ -31,6 +31,7 @@ Start here:
 - [Documentation index](documentation/README.md)
 - [Compatibility matrix](documentation/BUTTERFLYOS_ALPHA_COMPATIBILITY_MATRIX.md)
 - [Known issues](documentation/KNOWN_ISSUES.md)
+- [v1.9.7 release notes](documentation/RELEASE_NOTES_v1.9.7.md)
 - [v1.9.6 release notes](documentation/RELEASE_NOTES_v1.9.6.md)
 - [Building from source](documentation/BUILDING.md)
 
