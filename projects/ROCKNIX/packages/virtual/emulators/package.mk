@@ -63,6 +63,7 @@ case "${DEVICE}" in
     # These standalone systems are beyond the practical performance envelope
     # of the Miyoo Flip V2 and add substantial size and confusing launchers.
     if [ "${IMAGE_SUBDEVICE}" = "Miyoo_Flip_V2" ]; then
+      PKG_EMUS+=" bananads-sa"
       PKG_EMUS="${PKG_EMUS// aethersx2-sa/}"
       PKG_EMUS="${PKG_EMUS// azahar-sa/}"
       PKG_EMUS="${PKG_EMUS// dolphin-sa/}"
@@ -1014,7 +1015,8 @@ makeinstall_target() {
         # DraStic is proprietary and its redistribution grant is not present
         # in the source package. Public ButterflyOS images use open-source
         # Nintendo DS emulators instead.
-        add_emu_core nds retroarch melondsds true
+        add_emu_core nds bananads bananads-sa true
+        add_emu_core nds retroarch melondsds false
         add_emu_core nds retroarch melonds false
         add_emu_core nds melonds melonds-sa false
         add_emu_core nds retroarch desmume false

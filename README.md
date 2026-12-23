@@ -21,6 +21,7 @@ Start here:
 - [Installation and recovery](documentation/BUTTERFLYOS_INSTALL_AND_RECOVERY.md)
 - [ButterflyOS will not boot](documentation/BUTTERFLYOS_INSTALL_AND_RECOVERY.md#boot-troubleshooting-and-recovery)
 - [Controls and hotkeys](documentation/HOTKEYS.md)
+- [Nintendo DS controls, layouts and microphone](documentation/HOTKEYS.md#nintendo-ds-controls)
 - [Emulators and performance tuning](documentation/EMULATORS_AND_PERFORMANCE.md)
 - [Features](documentation/FEATURES.md)
 - [Install and manage Blink, Bdex, and Bslap](documentation/BTOOLS.md)
@@ -30,7 +31,7 @@ Start here:
 - [Documentation index](documentation/README.md)
 - [Compatibility matrix](documentation/BUTTERFLYOS_ALPHA_COMPATIBILITY_MATRIX.md)
 - [Known issues](documentation/KNOWN_ISSUES.md)
-- [v1.9.3 release notes](documentation/RELEASE_NOTES_v1.9.3.md)
+- [v1.9.6 release notes](documentation/RELEASE_NOTES_v1.9.6.md)
 - [Building from source](documentation/BUILDING.md)
 
 Project direction is documented in the [vision](docs/VISION.md) and

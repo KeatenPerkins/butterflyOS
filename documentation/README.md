@@ -11,6 +11,9 @@ version requirements, download instructions, and the older-build migration.
 
 ## For users and testers
 
+- [Nintendo DS controls](HOTKEYS.md#nintendo-ds-controls) covers screen switching, stylus input, microphone options and saves.
+- [What changed in v1.9.6](RELEASE_NOTES_v1.9.6.md)
+
 - [Quick Start](QUICK_START.md): download verification, card writing, first
   setup, adding files, and shutdown.
 - [SD Card Info](SD_CARD_INFO.md): fast space and mount-status checks for both

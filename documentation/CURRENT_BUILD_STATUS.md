@@ -1,6 +1,13 @@
 # Current build and test status
 
-## Stable build 20261225
+## Stable build 20261226
+
+ButterflyOS v1.9.6 for Miyoo Flip V1/V2 uses the same image and OTA payload
+as Development build `20261226`. The Miyoo Mini Flip is unsupported.
+See the [release notes](RELEASE_NOTES_v1.9.6.md) and
+[Nintendo DS controls](HOTKEYS.md#nintendo-ds-controls).
+
+## Earlier stable build 20261225
 Current releases support **Miyoo Flip V1/V2**. The **Miyoo Mini Flip** is unsupported.
 The entries below record the scope and test hardware of each older build.
 

@@ -1,0 +1,172 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -118,7 +118,7 @@
+         return SDL_CreateWindow(title, position, position, 256 * scale,
+                                 height * scale, flags);
+     };
+-    SDL_Window* win = window(dual ? "BananaDS Top" : "BananaDS", dual ? 192 : 384,
++    SDL_Window* win = window(dual ? "BananaDS Top" : "BananaDS", 192,
+                              dual ? top_display : 0);
+     SDL_Window* bottom_win = dual ? window("BananaDS Bottom", 192, bottom_display) : nullptr;
+     if (!win || (dual && !bottom_win)) {
+@@ -151,7 +151,7 @@
+         SDL_Quit();
+         return 1;
+     }
+-    SDL_RenderSetLogicalSize(ren, 256, dual ? 192 : 384);
++    SDL_RenderSetLogicalSize(ren, 256, 192);
+     if (bottom_ren) SDL_RenderSetLogicalSize(bottom_ren, 256, 192);
+     const int rs = emu.scale();
+     const int w = 256 * rs, h = 192 * rs;
+@@ -166,9 +166,43 @@
+     }
+     SDL_Texture* fps_overlay = nullptr;
+     bool show_fps = false;
++    // Fit each 4:3 DS panel without stretching. Rectangles are indexed by DS
++    // screen, so the stylus follows the lower panel even after a swap.
++    int layout = std::clamp(int(cfg.num("sdl.layout", 0)), 0, 3);
++    bool swapped = false, pen_down = false;
++    float pen_x = 128, pen_y = 96;
++    Uint32 cursor_time = 0;
++    const auto panel = [&](int screen) -> SDL_Rect {
++        const bool secondary = (screen == 1) != swapped;
++        switch (layout) {
++        case 0: return {64, secondary ? 96 : 0, 128, 96};
++        case 1: return {secondary ? 128 : 0, 48, 128, 96};
++        case 2: return secondary ? SDL_Rect{174, 130, 80, 60} : SDL_Rect{0, 0, 256, 192};
++        default: return secondary ? SDL_Rect{} : SDL_Rect{0, 0, 256, 192};
++        }
++    };
+     const auto present = [&](SDL_Renderer* renderer, SDL_Texture* texture) {
+         SDL_RenderClear(renderer);
+-        SDL_RenderCopy(renderer, texture, nullptr, nullptr);
++        if (dual) SDL_RenderCopy(renderer, texture, nullptr, nullptr);
++        else {
++            for (int i = 0; i < 2; ++i) {
++                const int screen = swapped ? 1 - i : i;
++                const SDL_Rect dest = panel(screen), src{0, screen * h, w, h};
++                if (dest.w) SDL_RenderCopy(renderer, texture, &src, &dest);
++            }
++            const SDL_Rect lower = panel(1);
++            if (lower.w && (pen_down || (cursor_time && SDL_GetTicks() - cursor_time < 1800))) {
++                const int x = lower.x + int(pen_x * lower.w / 256);
++                const int y = lower.y + int(pen_y * lower.h / 192);
++                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
++                SDL_Rect outline{x-3, y-3, 7, 7};
++                SDL_RenderDrawRect(renderer, &outline);
++                SDL_SetRenderDrawColor(renderer, 255, pen_down ? 95 : 255, 64, 255);
++                SDL_RenderDrawLine(renderer, x-2, y, x+2, y);
++                SDL_RenderDrawLine(renderer, x, y-2, x, y+2);
++                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
++            }
++        }
+         if (renderer == ren && show_fps && fps_overlay) {
+             int width = 0, height = 0;
+             SDL_QueryTexture(fps_overlay, nullptr, nullptr, &width, &height);
+@@ -184,12 +218,12 @@
+ 
+     const char* menu_rows[] = {"Resume", "Save state", "Load state", "More Settings", "Quit game"};
+     const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
+-    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start"};
++    const char* menu_shortcuts[] = {"M", "M + R2", "M + L2", "", "M + Start"};
+     SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
+     // Rasterize text for the 1024x768 panel while sharing SDL's logical
+     // coordinates with touch, even when the compositor resizes the window.
+     constexpr int menu_font_scale = 4;
+-    const int menu_offset = dual ? 0 : 96;
++    const int menu_offset = 0;
+     const auto menu_row = [&](int i) { return SDL_Rect{12, menu_offset + 32 + 28 * i, 232, 25}; };
+     const bool ttf_ready = TTF_Init() == 0;
+     const char* font_path = "/usr/config/emulationstation/resources/Rubik-Regular.ttf";
+@@ -439,7 +473,7 @@
+                     if (down && pressed_finger == -1) pressed_finger = e.tfinger.fingerId;
+                     if (e.tfinger.fingerId == pressed_finger) {
+                         if (!down) pressed_finger = -1;
+-                        tap_row(int(e.tfinger.x * 256), int(e.tfinger.y * (dual ? 192 : 384)), down);
++                        tap_row(int(e.tfinger.x * 256), int(e.tfinger.y * (192)), down);
+                     }
+                 }
+                 continue;
+@@ -476,14 +510,13 @@
+                     else emu.release_touch();
+                 }
+                 if (window_id != touch_window) continue;
+-                const float lx = motion ? e.motion.x : e.button.x;
+-                const float ly = (motion ? e.motion.y : e.button.y) - (dual ? 0 : 192);
+-                // SDL delivers renderer-scaled mouse coordinates after SetLogicalSize.
+-                if (e.type == SDL_MOUSEBUTTONDOWN &&
+-                    lx >= 0 && lx < 256 && ly >= 0 && ly < 192)
+-                    touching = true;
++                const SDL_Rect bottom = dual ? SDL_Rect{0,0,256,192} : panel(1);
++                if (!bottom.w) continue;
++                SDL_Point pt{motion ? e.motion.x : e.button.x, motion ? e.motion.y : e.button.y};
++                if (e.type == SDL_MOUSEBUTTONDOWN && SDL_PointInRect(&pt, &bottom)) touching = true;
+                 if (touching) {
+-                    const int tx = std::clamp((int)lx, 0, 255), ty = std::clamp((int)ly, 0, 191);
++                    const int tx = std::clamp((pt.x-bottom.x)*256/bottom.w, 0, 255);
++                    const int ty = std::clamp((pt.y-bottom.y)*192/bottom.h, 0, 191);
+                     if (queued) in_touch = ty << 16 | tx;
+                     else emu.touch(tx, ty);
+                 }
+@@ -505,12 +538,42 @@
+                     pad_keys |= 1u << i;
+             if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
+                 pad_keys |= 1u << 12;
++            if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000)
++                pad_keys |= 1u << 13;
+             const uint32_t pressed = pad_keys & ~previous_buttons;
+             previous_buttons = pad_keys;
+             const bool guide = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_GUIDE);
+             const uint32_t chords = chord_events | ((guide || previous_guide) ? pressed : 0);
+             const bool save = chords & (1u << 12);
+-            pad_keys &= ~(1u << 12);
++            pad_keys &= 0xfff;
++            if (!dual && !guide && !previous_guide && !paused && !touching) {
++                if (pressed & (1u << 13)) swapped = !swapped;
++                if (pressed & (1u << 12)) layout = (layout + 1) % 4;
++                const auto axis = [&](SDL_GameControllerAxis a) {
++                    const int raw = SDL_GameControllerGetAxis(pad, a);
++                    const float amount = std::max(0, std::abs(raw) - 6500) / 26268.f;
++                    return (raw < 0 ? -5.f : 5.f) * amount * amount;
++                };
++                const float dx = axis(SDL_CONTROLLER_AXIS_RIGHTX), dy = axis(SDL_CONTROLLER_AXIS_RIGHTY);
++                const bool down = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK);
++                if (dx || dy || down) {
++                    if (layout == 3) swapped = true;
++                    pen_x = std::clamp(pen_x + dx, 0.f, 255.f);
++                    pen_y = std::clamp(pen_y + dy, 0.f, 191.f);
++                    cursor_time = SDL_GetTicks();
++                }
++                if (down) {
++                    if (queued) in_touch = (int(pen_y) << 16) | int(pen_x);
++                    else emu.touch(int(pen_x), int(pen_y));
++                }
++                if (!down && pen_down) {
++                    if (queued) in_touch = -1; else emu.release_touch();
++                }
++                pen_down = down;
++            } else if (pen_down) {
++                if (queued) in_touch = -1; else emu.release_touch();
++                pen_down = false;
++            }
+             if (guide && !previous_guide) used_chord = false;
+             if (chords & (1u << 3)) {
+                 quit = true;
+@@ -522,7 +585,7 @@
+                     if (queued) in_save = state_slot; else emu.save_state(state_slot);
+                     used_chord = true;
+                 }
+-                if (chords & (1u << 9)) {
++                if (chords & (1u << 13)) {
+                     if (queued) in_load = state_slot; else emu.load_state(state_slot);
+                     used_chord = true;
+                 }
+@@ -556,7 +619,7 @@
+                     pad_keys = 0;
+                 }
+             }
+-            if (guide) pad_keys &= ~((1u << 3) | (1u << 8) | (1u << 9));
++            if (guide) pad_keys = 0;
+             frame_keys |= pad_keys;
+         }
+         const bool audio_paused = paused || fast;

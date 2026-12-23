@@ -1,0 +1,223 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -6,4 +6,6 @@
+ #include <chrono>
+ #include <cstring>
++#include <ctime>
++#include <sys/stat.h>
+ #include <deque>
+ #include <mutex>
+@@ -163,12 +165,25 @@
+         return 1;
+     }
+-    const auto present = [](SDL_Renderer* renderer, SDL_Texture* texture) {
++    SDL_Texture* fps_overlay = nullptr;
++    bool show_fps = false;
++    const auto present = [&](SDL_Renderer* renderer, SDL_Texture* texture) {
+         SDL_RenderClear(renderer);
+         SDL_RenderCopy(renderer, texture, nullptr, nullptr);
++        if (renderer == ren && show_fps && fps_overlay) {
++            int width = 0, height = 0;
++            SDL_QueryTexture(fps_overlay, nullptr, nullptr, &width, &height);
++            SDL_Rect background{4, 4, width + 8, height + 4};
++            SDL_SetRenderDrawColor(renderer, 12, 23, 43, 255);
++            SDL_RenderFillRect(renderer, &background);
++            SDL_Rect bounds{8, 6, width, height};
++            SDL_RenderCopy(renderer, fps_overlay, nullptr, &bounds);
++            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
++        }
+         SDL_RenderPresent(renderer);
+     };
+ 
+-    const char* menu_rows[] = {"Resume", "Save state 1", "Load state 1", "Quit game"};
+-    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "M + Start"};
++    const char* menu_rows[] = {"Resume", "Save state", "Load state", "More Settings", "Quit game"};
++    const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
++    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start"};
+     SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
+     const bool ttf_ready = TTF_Init() == 0;
+@@ -178,20 +193,43 @@
+     const SDL_Color text_color{230, 242, 255, 255};
+     const SDL_Color hint_color{160, 197, 226, 255};
+-    const auto label_texture = [&](TTF_Font* font, const char* text, SDL_Color color) -> SDL_Texture* {
++    const auto label_texture = [&](SDL_Renderer* renderer, TTF_Font* font, const char* text, SDL_Color color) -> SDL_Texture* {
+         if (!font) return nullptr;
+         SDL_Surface* surface = TTF_RenderUTF8_Blended(font, text, color);
+         if (!surface) return nullptr;
+-        auto* texture = SDL_CreateTextureFromSurface(menu_renderer, surface);
++        auto* texture = SDL_CreateTextureFromSurface(renderer, surface);
+         SDL_FreeSurface(surface);
+         return texture;
+     };
+-    SDL_Texture* menu_labels[4]{};
+-    SDL_Texture* shortcut_labels[4]{};
+-    for (int i = 0; i < 4; ++i) {
+-        menu_labels[i] = label_texture(menu_font, menu_rows[i], text_color);
+-        shortcut_labels[i] = label_texture(hint_font, menu_shortcuts[i], hint_color);
+-    }
+-    SDL_Texture* menu_title = label_texture(menu_font, "Game controls", text_color);
+-    SDL_Texture* fast_hint = label_texture(hint_font, "M + R1   Fast-forward", hint_color);
++    SDL_Texture* menu_labels[5]{};
++    SDL_Texture* shortcut_labels[5]{};
++    SDL_Texture* settings_labels[4]{};
++    for (int i = 0; i < 5; ++i) {
++        menu_labels[i] = label_texture(menu_renderer, menu_font, menu_rows[i], text_color);
++        if (*menu_shortcuts[i])
++            shortcut_labels[i] = label_texture(menu_renderer, hint_font, menu_shortcuts[i], hint_color);
++    }
++    for (int i = 0; i < 4; ++i)
++        settings_labels[i] = label_texture(menu_renderer, menu_font, settings_rows[i], text_color);
++    SDL_Texture* menu_title = label_texture(menu_renderer, menu_font, "Game controls", text_color);
++    SDL_Texture* settings_title = label_texture(menu_renderer, menu_font, "More Settings", text_color);
++    SDL_Texture* fast_hint = label_texture(menu_renderer, hint_font, "M + R1   Fast-forward", hint_color);
++    SDL_Texture* on_label = label_texture(menu_renderer, hint_font, "On", hint_color);
++    SDL_Texture* off_label = label_texture(menu_renderer, hint_font, "Off", hint_color);
++    SDL_Texture* slot_label = nullptr;
++    int state_slot = 1;
++    const auto refresh_slot = [&] {
++        struct stat info{};
++        std::string text = "Slot " + std::to_string(state_slot) + " - Empty";
++        if (stat(emu.state_path(state_slot).c_str(), &info) == 0 && info.st_size > 0) {
++            char date[24]{};
++            std::tm local{};
++            if (localtime_r(&info.st_mtime, &local))
++                std::strftime(date, sizeof(date), "%m/%d %H:%M", &local);
++            text = "Slot " + std::to_string(state_slot) + " - " + (*date ? date : "Saved");
++        }
++        SDL_DestroyTexture(slot_label);
++        slot_label = label_texture(menu_renderer, hint_font, text.c_str(), hint_color);
++    };
++    bool more_settings = false;
+     SDL_Texture* fps_label = nullptr;
+     int shown_fps = -2;
+@@ -209,14 +247,15 @@
+             SDL_DestroyTexture(fps_label);
+             const std::string text = fps < 0 ? "Emu FPS: --" : "Emu FPS: " + std::to_string(fps);
+-            fps_label = label_texture(hint_font, text.c_str(), hint_color);
++            fps_label = label_texture(menu_renderer, hint_font, text.c_str(), hint_color);
+             shown_fps = fps;
+         }
+         SDL_SetRenderDrawColor(menu_renderer, 12, 23, 43, 255);
+         SDL_RenderClear(menu_renderer);
+-        draw_label(menu_title, 14, offset + 17);
++        draw_label(more_settings ? settings_title : menu_title, 14, offset + 17);
+         draw_label(fps_label, 242, offset + 17, true);
+         // Keep controller actions in a single column with their shortcuts at right.
+-        for (int i = 0; i < 4; ++i) {
+-            SDL_Rect row{12, offset + 32 + 34 * i, 232, 29};
++        const int rows = more_settings ? 4 : 5;
++        for (int i = 0; i < rows; ++i) {
++            SDL_Rect row{12, offset + 32 + 28 * i, 232, 25};
+             const bool selected = i == menu_selected;
+             SDL_SetRenderDrawColor(menu_renderer, selected ? 74 : 44,
+@@ -227,8 +266,15 @@
+                                     selected ? 73 : 42, selected ? 112 : 71, 255);
+             SDL_RenderFillRect(menu_renderer, &interior);
+-            draw_label(menu_labels[i], row.x + 9, row.y + row.h / 2);
+-            draw_label(shortcut_labels[i], row.x + row.w - 9, row.y + row.h / 2, true);
+-        }
+-        draw_label(fast_hint, 14, offset + 179);
++            draw_label(more_settings ? settings_labels[i] : menu_labels[i],
++                       row.x + 9, row.y + row.h / 2);
++            SDL_Texture* hint = more_settings
++                ? (i == 0 ? slot_label : i == 1 ? (show_fps ? on_label : off_label) : nullptr)
++                : shortcut_labels[i];
++            draw_label(hint, row.x + row.w - 9, row.y + row.h / 2, true);
++        }
++        if (!more_settings) {
++            draw_label(fast_hint, 14, offset + 179);
++            draw_label(slot_label, 242, offset + 179, true);
++        }
+         SDL_RenderPresent(menu_renderer);
+         SDL_SetRenderDrawColor(menu_renderer, 0, 0, 0, 255);
+@@ -406,9 +452,9 @@
+                 if (chords & (1u << 8)) { fast = !fast; used_chord = true; }
+                 if (save) {
+-                    if (queued) in_save = 1; else emu.save_state(1);
++                    if (queued) in_save = state_slot; else emu.save_state(state_slot);
+                     used_chord = true;
+                 }
+                 if (chords & (1u << 9)) {
+-                    if (queued) in_load = 1; else emu.load_state(1);
++                    if (queued) in_load = state_slot; else emu.load_state(state_slot);
+                     used_chord = true;
+                 }
+@@ -419,4 +465,6 @@
+                     if (paused) {
+                         menu_selected = 0;
++                        more_settings = false;
++                        refresh_slot();
+                         touching = false;
+                         if (queued) in_touch = -1; else emu.release_touch();
+@@ -427,14 +475,37 @@
+             previous_guide = guide;
+             if (paused && !guide) {
+-                if (pressed & (1u << 6)) menu_selected = (menu_selected + 3) % 4;
+-                if (pressed & (1u << 7)) menu_selected = (menu_selected + 1) % 4;
+-                if (pressed & (1u << 1)) paused = false;
+-                if (pressed & (1u << 0)) {
+-                    if (menu_selected == 1) {
+-                        if (queued) in_save = 1; else emu.save_state(1);
+-                    } else if (menu_selected == 2) {
+-                        if (queued) in_load = 1; else emu.load_state(1);
+-                    } else if (menu_selected == 3) quit = true;
+-                    paused = false;
++                const int rows = more_settings ? 4 : 5;
++                if (pressed & (1u << 6)) menu_selected = (menu_selected + rows - 1) % rows;
++                if (pressed & (1u << 7)) menu_selected = (menu_selected + 1) % rows;
++                if (pressed & (1u << 1)) {
++                    if (more_settings) {
++                        more_settings = false;
++                        menu_selected = 3;
++                    } else paused = false;
++                } else if (pressed & (1u << 0)) {
++                    if (more_settings) {
++                        if (menu_selected == 0) {
++                            state_slot = state_slot % 3 + 1;
++                            refresh_slot();
++                        } else if (menu_selected == 1) {
++                            show_fps = !show_fps;
++                        } else if (menu_selected == 2) {
++                            emu.mic().blow(1500);
++                            paused = false;
++                        } else {
++                            more_settings = false;
++                            menu_selected = 3;
++                        }
++                    } else if (menu_selected == 3) {
++                        more_settings = true;
++                        menu_selected = 0;
++                    } else {
++                        if (menu_selected == 1) {
++                            if (queued) in_save = state_slot; else emu.save_state(state_slot);
++                        } else if (menu_selected == 2) {
++                            if (queued) in_load = state_slot; else emu.load_state(state_slot);
++                        } else if (menu_selected == 4) quit = true;
++                        paused = false;
++                    }
+                     pad_keys = 0;
+                 }
+@@ -458,5 +529,11 @@
+         if (fps_seconds >= 1.0) {
+             const unsigned frames = fps_frames.exchange(0, std::memory_order_relaxed);
+-            last_fps = static_cast<int>(frames / fps_seconds + 0.5);
++            const int measured = static_cast<int>(frames / fps_seconds + 0.5);
++            if (show_fps && (!fps_overlay || last_fps != measured)) {
++                SDL_DestroyTexture(fps_overlay);
++                const auto text = std::to_string(measured) + " FPS";
++                fps_overlay = label_texture(ren, hint_font, text.c_str(), text_color);
++            }
++            last_fps = measured;
+             fps_since = fps_now;
+         }
+@@ -532,4 +609,10 @@
+     SDL_DestroyTexture(fast_hint);
+     SDL_DestroyTexture(fps_label);
++    SDL_DestroyTexture(fps_overlay);
++    SDL_DestroyTexture(settings_title);
++    SDL_DestroyTexture(on_label);
++    SDL_DestroyTexture(off_label);
++    SDL_DestroyTexture(slot_label);
++    for (auto* label : settings_labels) SDL_DestroyTexture(label);
+     if (menu_font) TTF_CloseFont(menu_font);
+     if (hint_font) TTF_CloseFont(hint_font);

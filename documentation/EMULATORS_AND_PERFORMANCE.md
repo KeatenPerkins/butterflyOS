@@ -27,7 +27,7 @@ for recorded game tests.
 | PlayStation | PCSX-ReARMed 32-bit (`pcsx_rearmed32`) | PCSX-ReARMed 64-bit (`pcsx_rearmed`), DuckStation |
 | Nintendo 64 | Mupen64Plus-Next | Other listed Mupen64Plus cores or standalone Mupen64Plus |
 | Dreamcast | Flycast 2021 | Flycast core, standalone Flycast |
-| Nintendo DS | melonDS DS | Other listed DS emulators; check controls and game compatibility |
+| Nintendo DS | [BananaDS](HOTKEYS.md#nintendo-ds-controls) | melonDS DS, melonDS, DeSmuME, SkyEmu |
 | PSP | Standalone PPSSPP | PPSSPP RetroArch core |
 | Saturn | Standalone YabaSanshiro | YabaSanshiro RetroArch core |
 | Arcade | MAME 2003 Plus | FBNeo or another MAME core matching your ROM set |
@@ -35,6 +35,18 @@ for recorded game tests.
 The gpSP default applies to the normal GBA category. GBA Hacks and
 GBA Video retain mGBA. Existing explicit emulator choices take precedence
 over a new default after an update.
+
+## Nintendo DS setup
+
+Put an `.nds` file or a ZIP containing one `.nds` in `roms/nds`. Extract
+7z archives first. Highlight Nintendo DS under Games and press **X** for
+system options. Choose **Auto** or **BananaDS**. If a game still opens
+RetroArch, check its individual emulator override.
+
+Use **BananaDS layout** to choose Vertical, Side by side, Picture in picture
+or Fullscreen. **BananaDS microphone** defaults to simulated input. Enable
+system input only if you have a working recording device. See the
+[DS controls and save migration guide](HOTKEYS.md#nintendo-ds-controls).
 
 ## Change a whole system or just one game
 

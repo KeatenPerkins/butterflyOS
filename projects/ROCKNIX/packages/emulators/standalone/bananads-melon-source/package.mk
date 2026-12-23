@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+PKG_NAME="bananads-melon-source"
+PKG_VERSION="906e9ebb27da8c6a715cd7abab4abfe8a8d29427"
+PKG_SHA256="5edcd49fe593df24e47f29eb27636c8c4d3698dc21ac224697708a8fcd9ea262"
+PKG_LICENSE="GPL-3.0-or-later"
+PKG_SITE="https://github.com/melonDS-emu/melonDS"
+PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
+PKG_TOOLCHAIN="manual"
+PKG_SECTION="virtual"
+PKG_LONGDESC="Pinned melonDS source for BananaDS only"

@@ -5,6 +5,8 @@ import argparse
 from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
+import http.client
+import ssl
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -123,7 +125,7 @@ class Manager:
         self.state_path = self.root / 'state.json'
 
     def offered(self, ident):
-        return not (self.profile['id'] == 'miyoo-flip' and ident == 'pokedaisy')
+        return not (self.profile['id'] == 'miyoo-flip' and ident in ('pokedaisy', 'drawing'))
 
     def directory(self, *parts):
         path = self.root
@@ -161,9 +163,34 @@ class Manager:
 
     def fetch(self, url, target, limit, expected=None):
         self.url(url)
+        deadline = time.monotonic() + 1800
+        # Each attempt owns its partial file. Never retry a failed signature,
+        # checksum, certificate, size check or local storage operation.
+        for attempt in range(4):
+            try:
+                with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+                    part = Path(scratch) / 'download'
+                    received = self._fetch_once(url, part, limit, expected, deadline)
+                    if target.exists() or target.is_symlink():
+                        raise FileExistsError(target)
+                    os.replace(part, target)
+                    return received
+            except urllib.error.HTTPError as error:
+                error.close()
+                if error.code not in (408, 500, 502, 503, 504) or attempt == 3:
+                    raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError,
+                    http.client.IncompleteRead) as error:
+                if isinstance(getattr(error, 'reason', None), ssl.SSLError):
+                    raise AppError('Secure connection failed. Check the device date and time.') from error
+                if attempt == 3:
+                    raise AppError('Download interrupted. Check Wi-Fi and try again.') from error
+            self.progress(f'Connection interrupted. Retrying {attempt + 1}/3...')
+            time.sleep(2 ** attempt)
+
+    def _fetch_once(self, url, target, limit, expected, deadline):
         opener = urllib.request.build_opener(Redirects(self.url))
         count, digest = 0, hashlib.sha256()
-        deadline = time.monotonic() + 1800
         request = urllib.request.Request(url, headers={'User-Agent': 'ButterflyOS-Tools/1'})
         with opener.open(request, timeout=20) as response, target.open('xb') as output:
             while True:
@@ -178,6 +205,8 @@ class Manager:
                 self.progress('Downloading: ' + str(min(100, count * 100 // limit)) + '%')
             output.flush()
             os.fsync(output.fileno())
+            if getattr(response, "length", None) or (expected is not None and count < limit):
+                raise http.client.IncompleteRead(b'', max(0, limit - count))
         require(expected is None or digest.hexdigest() == expected, 'Download checksum failed')
         return count
 

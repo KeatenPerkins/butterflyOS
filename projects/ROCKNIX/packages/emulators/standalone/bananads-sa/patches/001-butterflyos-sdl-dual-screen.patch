@@ -1,0 +1,234 @@
+--- a/bananads/src/frontend_sdl.cpp
++++ b/bananads/src/frontend_sdl.cpp
+@@ -91,13 +91,47 @@
+ }
+ 
+ int run_sdl(Emu& emu, const Config& cfg) {
+-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
++    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+         Log(LogLevel::Error, "[sdl] %s\n", SDL_GetError());
+         return 1;
+     }
+-    int scale = (int)cfg.num("sdl.scale", 2);
+-    SDL_Window* win = SDL_CreateWindow("BananaDS", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 256 * scale,
+-                                       384 * scale, SDL_WINDOW_RESIZABLE);
++    const int scale = (int)cfg.num("sdl.scale", 2);
++    const bool dual = cfg.flag("sdl.dual", false);
++    const int top_display = (int)cfg.num("sdl.top_display", 0);
++    const int bottom_display = (int)cfg.num("sdl.bottom_display", 1);
++    const int displays = SDL_GetNumVideoDisplays();
++    if (dual && (top_display < 0 || bottom_display < 0 ||
++                 top_display >= displays || bottom_display >= displays ||
++                 top_display == bottom_display)) {
++        Log(LogLevel::Error, "[sdl] two distinct displays are required for dual screen\n");
++        SDL_Quit();
++        return 1;
++    }
++    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
++    const auto window = [&](const char* title, int height, int display) {
++        const int position = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
++        const Uint32 flags = SDL_WINDOW_RESIZABLE |
++            (cfg.flag("sdl.fullscreen", false) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
++        return SDL_CreateWindow(title, position, position, 256 * scale,
++                                height * scale, flags);
++    };
++    SDL_Window* win = window(dual ? "BananaDS Top" : "BananaDS", dual ? 192 : 384,
++                             dual ? top_display : 0);
++    SDL_Window* bottom_win = dual ? window("BananaDS Bottom", 192, bottom_display) : nullptr;
++    if (!win || (dual && !bottom_win)) {
++        Log(LogLevel::Error, "[sdl] window: %s\n", SDL_GetError());
++        SDL_Quit();
++        return 1;
++    }
++    const Uint32 touch_window = SDL_GetWindowID(dual ? bottom_win : win);
++
++    SDL_GameController* pad = nullptr;
++    for (int i = 0; i < SDL_NumJoysticks() && !pad; ++i) {
++        if (SDL_IsGameController(i))
++            pad = SDL_GameControllerOpen(i);
++    }
++    if (pad)
++        Log(LogLevel::Info, "[sdl] gamepad: %s\n", SDL_GameControllerName(pad));
+     // sdl.present=queue shows a frame per display refresh: by SDL's vsync (sdl.vsync=on), or by a clock at sdl.refresh Hz
+     // (off, the default: under sway on the RG DS Plus SDL's vsync let only ~18 presents a second through, and a
+     // Wayland compositor shows the newest buffer at its own refresh anyway). sdl.present=direct always uses vsync.
+@@ -108,9 +142,30 @@
+     SDL_RendererInfo ri{};
+     if (SDL_GetRendererInfo(ren, &ri) == 0)
+         Log(LogLevel::Info, "[sdl] renderer %s, video driver %s\n", ri.name, SDL_GetCurrentVideoDriver());
+-    SDL_RenderSetLogicalSize(ren, 256, 384);
+-    const int rs = emu.scale();  // render.scale: the screens' pixels (the logical size stays the DS's, for touch)
+-    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 256 * rs, 384 * rs);
++    SDL_Renderer* bottom_ren = dual ? SDL_CreateRenderer(bottom_win, -1, 0) : nullptr;
++    if (!ren || (dual && !bottom_ren)) {
++        Log(LogLevel::Error, "[sdl] renderer: %s\n", SDL_GetError());
++        SDL_Quit();
++        return 1;
++    }
++    SDL_RenderSetLogicalSize(ren, 256, dual ? 192 : 384);
++    if (bottom_ren) SDL_RenderSetLogicalSize(bottom_ren, 256, 192);
++    const int rs = emu.scale();
++    const int w = 256 * rs, h = 192 * rs;
++    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888,
++                                        SDL_TEXTUREACCESS_STREAMING, w, dual ? h : 2 * h);
++    SDL_Texture* bottom_tex = dual ? SDL_CreateTexture(bottom_ren, SDL_PIXELFORMAT_XRGB8888,
++                                                       SDL_TEXTUREACCESS_STREAMING, w, h) : nullptr;
++    if (!tex || (dual && !bottom_tex)) {
++        Log(LogLevel::Error, "[sdl] texture: %s\n", SDL_GetError());
++        SDL_Quit();
++        return 1;
++    }
++    const auto present = [](SDL_Renderer* renderer, SDL_Texture* texture) {
++        SDL_RenderClear(renderer);
++        SDL_RenderCopy(renderer, texture, nullptr, nullptr);
++        SDL_RenderPresent(renderer);
++    };
+ 
+     SDL_AudioSpec want{}, have{};
+     want.freq = 48000;
+@@ -178,10 +233,14 @@
+         });
+     }
+ 
++    bool previous_start = false;
++    Uint32 first_start = 0;
+     while (!quit && !emu.stopped() && (!queued || run.load())) {
+         SDL_Event e;
+         while (SDL_PollEvent(&e)) {
+-            if (e.type == SDL_QUIT) quit = true;
++            if (e.type == SDL_QUIT ||
++                (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
++                quit = true;
+             else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                 bool down = e.type == SDL_KEYDOWN;
+                 SDL_Keycode k = e.key.keysym.sym;
+@@ -199,32 +258,64 @@
+                 uint32_t b = key_bit(k);
+                 keys = down ? keys | b : keys & ~b;
+             } else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONUP) {
+-                int wx = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
+-                int wy = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
+-                float lx, ly;
+-                SDL_RenderWindowToLogical(ren, wx, wy, &lx, &ly);
+-                if (e.type == SDL_MOUSEBUTTONDOWN && ly >= 192) touching = true;
+-                if (e.type == SDL_MOUSEBUTTONUP) {
++                const bool motion = e.type == SDL_MOUSEMOTION;
++                const Uint32 window_id = motion ? e.motion.windowID : e.button.windowID;
++                if (e.type == SDL_MOUSEBUTTONUP && touching) {
+                     touching = false;
+                     if (queued) in_touch = -1;
+                     else emu.release_touch();
+                 }
++                if (window_id != touch_window) continue;
++                const float lx = motion ? e.motion.x : e.button.x;
++                const float ly = (motion ? e.motion.y : e.button.y) - (dual ? 0 : 192);
++                // SDL delivers renderer-scaled mouse coordinates after SetLogicalSize.
++                if (e.type == SDL_MOUSEBUTTONDOWN &&
++                    lx >= 0 && lx < 256 && ly >= 0 && ly < 192)
++                    touching = true;
+                 if (touching) {
+-                    const int tx = std::clamp((int)lx, 0, 255), ty = std::clamp((int)ly - 192, 0, 191);
++                    const int tx = std::clamp((int)lx, 0, 255), ty = std::clamp((int)ly, 0, 191);
+                     if (queued) in_touch = ty << 16 | tx;
+                     else emu.touch(tx, ty);
+                 }
+             }
+         }
+-        const int w = 256 * rs, h = 192 * rs;
++        uint32_t frame_keys = keys;
++        if (pad) {
++            constexpr SDL_GameControllerButton buttons[] = {
++                SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A,
++                SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
++                SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_LEFT,
++                SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
++                SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
++                SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
++            };
++            const bool guide = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_GUIDE);
++            const bool start = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
++            if (!guide)
++                first_start = 0;
++            if (guide && start && !previous_start) {
++                const Uint32 now = SDL_GetTicks();
++                if (first_start && now - first_start <= 2000)
++                    quit = true;
++                first_start = now;
++            }
++            previous_start = start;
++            for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
++                if (guide && buttons[i] == SDL_CONTROLLER_BUTTON_START)
++                    continue;
++                if (SDL_GameControllerGetButton(pad, buttons[i]))
++                    frame_keys |= 1u << i;
++            }
++        }
+         if (queued) {
+-            in_keys = keys;
+-            // (the texture keeps the last frame: a repeat uploads nothing)
+-            if (const std::vector<uint32_t>* f = fq.next())
++            in_keys = frame_keys;
++            // (the textures keep the last frame: a repeat uploads nothing)
++            if (const std::vector<uint32_t>* f = fq.next()) {
+                 SDL_UpdateTexture(tex, nullptr, f->data(), w * 4);
+-            SDL_RenderClear(ren);
+-            SDL_RenderCopy(ren, tex, nullptr, nullptr);
+-            SDL_RenderPresent(ren);  // (vsync paces this thread, or the clock below)
++                if (dual) SDL_UpdateTexture(bottom_tex, nullptr, f->data() + w * h, w * 4);
++            }
++            present(ren, tex);
++            if (dual) present(bottom_ren, bottom_tex);
+             if (!vsync) {
+                 tick += period;
+                 const auto now = std::chrono::steady_clock::now();
+@@ -251,18 +342,24 @@
+             }
+             continue;
+         }
+-        emu.set_keys(keys);
++        emu.set_keys(frame_keys);
+         emu.run_frame();  // the audio callback reads the SPU meanwhile: melonDS locks its output buffer
+ 
+-        void* px;
+-        int pitch;
+-        SDL_LockTexture(tex, nullptr, &px, &pitch);
+-        for (int y = 0; y < 2 * h; y++)
+-            memcpy((uint8_t*)px + y * pitch, y < h ? emu.top() + y * w : emu.bottom() + (y - h) * w, w * 4);
+-        SDL_UnlockTexture(tex);
+-        SDL_RenderClear(ren);
+-        SDL_RenderCopy(ren, tex, nullptr, nullptr);
+-        SDL_RenderPresent(ren);
++        if (dual) {
++            SDL_UpdateTexture(tex, nullptr, emu.top(), w * 4);
++            SDL_UpdateTexture(bottom_tex, nullptr, emu.bottom(), w * 4);
++        } else {
++            void* px;
++            int pitch;
++            if (SDL_LockTexture(tex, nullptr, &px, &pitch) == 0) {
++                for (int y = 0; y < 2 * h; y++)
++                    memcpy((uint8_t*)px + y * pitch,
++                           y < h ? emu.top() + y * w : emu.bottom() + (y - h) * w, w * 4);
++                SDL_UnlockTexture(tex);
++            }
++        }
++        present(ren, tex);
++        if (dual) present(bottom_ren, bottom_tex);
+ 
+         next += frame;
+         auto now = std::chrono::steady_clock::now();
+@@ -275,9 +372,15 @@
+     if (cfg.flag("resume.on_quit", true)) emu.save_state(0);
+     if (in) SDL_CloseAudioDevice(in);
+     if (out) SDL_CloseAudioDevice(out);
++    if (dual) {
++        SDL_DestroyTexture(bottom_tex);
++        SDL_DestroyRenderer(bottom_ren);
++        SDL_DestroyWindow(bottom_win);
++    }
+     SDL_DestroyTexture(tex);
+     SDL_DestroyRenderer(ren);
+     SDL_DestroyWindow(win);
++    if (pad) SDL_GameControllerClose(pad);
+     SDL_Quit();
+     return 0;
+ }

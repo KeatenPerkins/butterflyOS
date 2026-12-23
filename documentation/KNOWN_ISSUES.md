@@ -3,6 +3,16 @@
 Keep backups of
 games, saves, BIOS files, and any device-specific recovery data.
 
+## BananaDS on the Flip
+
+An earlier test build aborted during a Pokémon Platinum session with a memory
+error. Short launch and exit tests passed on the updated build. The cause
+remains unconfirmed. Save in-game frequently. If you see a crash, report
+the game, layout, microphone setting, session length and last action.
+[DS controls and save behavior](HOTKEYS.md#nintendo-ds-controls)
+
+## Earlier testing
+
 Based on the Alpha 2/v0.2.x qualification and October 4 system-by-system,
 PortMaster, and interface testing. See
 [current build status](CURRENT_BUILD_STATUS.md) for the exact image and test record.
